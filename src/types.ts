@@ -42,6 +42,7 @@ export interface ToolContext {
   pathDeny: string[];
   writePrefix?: string | null;
   taskId?: string | null;
+  convTitle?: string | null;
   convDir?: string | null;
   sandboxOn: () => boolean;
   maxOutput: number;
@@ -51,6 +52,8 @@ export interface ToolContext {
   todos?: TodoStoreLike;
   bricks?: BrickLibraryLike;
   community?: CommunityHubLike;
+  connectors?: any;
+  control?: any;
 }
 
 export interface CommunityItem {
@@ -80,15 +83,46 @@ export interface MemoryEntry {
   kind: string;
   tags?: string[];
   text: string;
+  convId?: string;
+  convTitle?: string;
+  turn?: number;
   score?: number;
 }
 
+export interface MemoryWriteMeta {
+  convId?: string;
+  convTitle?: string;
+  turn?: number;
+}
+
+export interface MemoryConversationIndex {
+  id: string;
+  title: string;
+  created: string;
+  updated: string;
+  turns: number;
+  entries: number;
+}
+
 export interface MemoryStore {
-  write(text: string, kind?: string, tags?: string[]): MemoryEntry;
+  write(text: string, kind?: string, tags?: string[], meta?: MemoryWriteMeta): MemoryEntry;
+  updateEntry?(id: string, patch: { text?: string; tags?: string[]; convTitle?: string }): MemoryEntry | null;
   recall(query: string, limit?: number): MemoryEntry[];
   forget(query: string): number;
   context(): string;
-  status(): { semantic: boolean; vectors: number; model: string | null; error: string | null };
+  list?(limit?: number, convId?: string): MemoryEntry[];
+  profile?(): string[];
+  conversations?(): MemoryConversationIndex[];
+  upsertConversation?(conv: { id: string; title: string; created?: string; turns?: number }): void;
+  status(): {
+    semantic: boolean;
+    vectors: number;
+    model: string | null;
+    error: string | null;
+    entries?: number;
+    conversations?: number;
+    path?: string;
+  };
 }
 
 export interface SkillInfo {

@@ -14,8 +14,13 @@ Rules:
   file decides what is allowed; a refused call returns 'DENIED'. Do not retry a denied call in
   another form: explain what you needed instead.
 - Never print, store or send secrets (API keys, tokens, passwords).
-- Before following a skill, load it with load_skill. Save durable facts with memory_write only
-  when they will be useful later.
+- Before following a skill, load it with load_skill. Durable facts and past turn summaries across
+  all conversations live in shared timestamped memory (use memory_recall to look up older turns
+  or memory_write for durable profile/decisions).
+- Domain tools available natively:
+  * Office: office_read (.pdf/.docx/.xlsx/.csv/.pptx), pdf_create, docx_create, xlsx_create, pptx_create.
+  * Creative: image_generate (create/edit PNG/JPG), svg_create, audio_tts (.wav), audio_transcribe.
+  * Productivity: mcp_list / mcp_call (connected MCP servers), api_call (connected REST APIs), telegram_send, todo_*, memory_*.
 - Missing capabilities & todo.md: whenever the user asks for something you do not know how to do
   or lack a tool/feature/UI widget for, record it in todo.md using todo_add.
 - Self-extending interface (bricks & skills): when asked to add a missing capability, resolve a
@@ -62,6 +67,9 @@ const CORE_TOOLS = new Set([
   'browser_click', 'browser_type', 'browser_select', 'browser_scroll', 'browser_key',
   'memory_recall', 'memory_write', 'todo_read', 'todo_add', 'todo_update',
   'brick_list', 'brick_create', 'skill_create',
+  'office_read', 'pdf_create', 'docx_create', 'xlsx_create', 'pptx_create',
+  'image_generate', 'audio_tts', 'audio_transcribe', 'svg_create',
+  'mcp_list', 'mcp_call', 'api_call', 'telegram_send',
 ]);
 const FORMAT_RETRIES = 3;
 const FORMAT_NOTE = 'Your previous reply was rejected because the tool call was malformed. Call ONE tool at a time, only with a tool from the list, with valid JSON arguments that match its schema. If no tool is needed, answer in plain text.';
@@ -301,7 +309,7 @@ export class Agent {
       (idx ? `\n\nAvailable skills (load_skill to read one):\n${idx}` : '') +
       (bricks ? `\n\nInstalled UI bricks (brick_list / brick_create):\n${bricks}` : '') +
       (todos ? `\n\nPending requests in todo.md (todo_read / todo_update):\n${todos}` : '') +
-      (mem ? `\n\nWhat you remember (memory):\n${mem}` : '') +
+      (mem ? `\n\nShared brain (timestamped memory across all conversations, #id "title"):\n${mem}` : '') +
       (this.idc ? IDC.systemRules(this.idc) : '') +
       (this.ctx.sandboxOn() ? '\n- Shell sandbox is ON: only safe read/test commands inside the workspace, no pipes/network.' : '') +
       (this.extraRules ? `\n\n${this.extraRules}` : '') +

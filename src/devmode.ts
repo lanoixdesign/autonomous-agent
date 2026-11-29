@@ -291,20 +291,34 @@ export class Projects {
   }
 
   previewFile(tok: string, name: string, rel: string): { body: Buffer; ctype: string } {
-    if (tok !== this.token(name)) throw new DevError('no_project', 'not found');
+    if (tok.length !== this.token(name).length || !crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(this.token(name)))) {
+      throw new DevError('no_project', 'not found');
+    }
     const p = this.path(name);
-    const decoded = decodeURIComponent(rel || '');
+    const realRoot = fs.realpathSync(p);
+    let decoded = '';
+    try {
+      decoded = decodeURIComponent(rel || '');
+    } catch {
+      throw new DevError('not_found', 'not found');
+    }
     if (decoded.includes('\0') || decoded.startsWith('/') || decoded.includes('..')) {
       throw new DevError('not_found', 'not found');
     }
-    let target = decoded ? path.resolve(p, decoded) : p;
-    if (!target.startsWith(path.resolve(p))) throw new DevError('not_found', 'not found');
+    let target = decoded ? path.resolve(realRoot, decoded) : realRoot;
+    if (target !== realRoot && !target.startsWith(realRoot + path.sep)) {
+      throw new DevError('not_found', 'not found');
+    }
     if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
       target = path.join(target, 'index.html');
     }
     if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new DevError('not_found', 'not found');
-    const ext = path.extname(target).toLowerCase();
-    return { body: fs.readFileSync(target), ctype: MIME_MAP[ext] || 'application/octet-stream' };
+    const realTarget = fs.realpathSync(target);
+    if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep)) {
+      throw new DevError('not_found', 'not found');
+    }
+    const ext = path.extname(realTarget).toLowerCase();
+    return { body: fs.readFileSync(realTarget), ctype: MIME_MAP[ext] || 'application/octet-stream' };
   }
 
   zip(name: string): { body: Buffer; filename: string } {

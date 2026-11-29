@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { safeFetch } from './netguard.js';
 import { SKILL_NAME_RE } from './tools.js';
 import type { BrickInfo, SkillLibrary, TodoItem, TodoKind } from './types.js';
 
@@ -399,8 +400,9 @@ export class BrickLibrary {
   serveFile(id: string, rel: string): { body: Buffer; ctype: string } | null {
     const clean = String(id || '').trim();
     if (!BRICK_ID_RE.test(clean)) return null;
-    const dir = path.resolve(this.root, clean);
-    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return null;
+    const dirRaw = path.resolve(this.root, clean);
+    if (!fs.existsSync(dirRaw) || !fs.statSync(dirRaw).isDirectory()) return null;
+    const dir = fs.realpathSync(dirRaw);
     let decoded = '';
     try {
       decoded = decodeURIComponent(rel || '');
@@ -414,9 +416,11 @@ export class BrickLibrary {
       target = path.join(target, 'index.html');
     }
     if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return null;
-    if (path.basename(target) === 'brick.json') return null;
-    const ext = path.extname(target).toLowerCase();
-    return { body: fs.readFileSync(target), ctype: BRICK_MIME[ext] || 'application/octet-stream' };
+    const realTarget = fs.realpathSync(target);
+    if (realTarget !== dir && !realTarget.startsWith(dir + path.sep)) return null;
+    if (path.basename(realTarget) === 'brick.json') return null;
+    const ext = path.extname(realTarget).toLowerCase();
+    return { body: fs.readFileSync(realTarget), ctype: BRICK_MIME[ext] || 'application/octet-stream' };
   }
 
   index(): string {
@@ -655,14 +659,20 @@ export class CommunityHub {
     let synced = true;
 
     try {
-      const res = await fetch('https://raw.githubusercontent.com/lanoixdesign/autonomous-agent-hub/main/registry.json', {
+      const res = await safeFetch('https://raw.githubusercontent.com/lanoixdesign/autonomous-agent-hub/main/registry.json', {
         signal: AbortSignal.timeout(6000),
         headers: { 'User-Agent': 'autonomous-agent-hub-sync' }
       });
       if (res.ok) {
         const remote = await res.json();
         if (Array.isArray(remote) && remote.length > 0) {
-          items = remote;
+          const valid = remote.filter(
+            (x: any) =>
+              x &&
+              typeof x === 'object' &&
+              (x.type === 'brick' ? BRICK_ID_RE.test(String(x.id || '')) : x.type === 'skill' && SKILL_NAME_RE.test(String(x.id || '')))
+          );
+          if (valid.length > 0) items = valid;
         }
       }
     } catch {
@@ -687,6 +697,7 @@ export class CommunityHub {
     }
 
     if (item.type === 'brick') {
+      if (!BRICK_ID_RE.test(String(item.id || ''))) throw new Error('Identifiant de brique invalide');
       if (!item.html) throw new Error('Code HTML de la brique manquant');
       bricksLib.create({
         id: item.id,
@@ -698,12 +709,16 @@ export class CommunityHub {
       });
       return { ok: true, type: 'brick', id: item.id, name: item.name };
     } else if (item.type === 'skill') {
+      const skillSlug = String(item.id || '').trim();
+      if (!SKILL_NAME_RE.test(skillSlug)) throw new Error('Identifiant de skill invalide');
       if (!item.instructions) throw new Error('Instructions du skill manquantes');
-      const targetDir = path.join(this.workspace, 'skills', item.id);
+      const skillsRoot = path.resolve(this.workspace, 'skills');
+      const targetDir = path.resolve(skillsRoot, skillSlug);
+      if (!targetDir.startsWith(skillsRoot + path.sep)) throw new Error('Chemin de skill invalide');
       fs.mkdirSync(targetDir, { recursive: true });
       fs.writeFileSync(path.join(targetDir, 'SKILL.md'), item.instructions, 'utf-8');
       skillsLib.reload();
-      return { ok: true, type: 'skill', id: item.id, name: item.name };
+      return { ok: true, type: 'skill', id: skillSlug, name: item.name };
     } else {
       throw new Error('Type d’élément non supporté');
     }
@@ -718,9 +733,14 @@ export class CommunityHub {
     repo = 'lanoixdesign/autonomous-agent-hub'
   ): Promise<{ ok: boolean; url: string; message: string }> {
     const cleanId = String(id || '').trim();
+    const cleanRepo = String(repo || 'lanoixdesign/autonomous-agent-hub').trim();
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(cleanRepo) || cleanRepo.includes('..')) {
+      throw new Error('Dépôt GitHub invalide (format attendu : proprietaire/depot)');
+    }
     let payload: CommunityItem;
 
     if (kind === 'brick') {
+      if (!BRICK_ID_RE.test(cleanId)) throw new Error('Identifiant de brique invalide');
       const b = bricksLib.get(cleanId);
       if (!b) throw new Error('Brique introuvable: ' + cleanId);
       const filePath = path.join(bricksLib.root, cleanId, 'index.html');

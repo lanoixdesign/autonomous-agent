@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Agent, type ConfirmFn } from './agent.js';
+import { ConnectorManager } from './connectors.js';
 import { DevError, Projects, devRules } from './devmode.js';
 import { BrickLibrary, TodoStore, CommunityHub } from './extensions.js';
 import { IDC } from './idc.js';
@@ -17,7 +18,15 @@ import {
 } from './llm.js';
 import { Permissions } from './permissions.js';
 import { MASK as MASK_TEXT, redact, shortValue } from './redact.js';
-import { FileMemory, FileSkillLibrary, SKILL_NAME_RE, defaultTools, parseSkillFile } from './tools.js';
+import {
+  FileMemory,
+  FileSkillLibrary,
+  SKILL_NAME_RE,
+  compressExchangeDeterministic,
+  defaultTools,
+  deriveConversationTitle,
+  parseSkillFile,
+} from './tools.js';
 import type { AgentNodeInfo, IDCConfigData, TaskEvent, UsageCounters } from './types.js';
 import { detectLang, hasEnKey, normalizeLang, t } from './ui/render.js';
 import { type AppControl, APP_VERSION } from './userconfig.js';
@@ -401,6 +410,7 @@ export class JsonFileStore implements TaskStore {
 export class Task {
   id: string;
   text: string;
+  title: string;
   source: string;
   status = 'queued';
   created: string;
@@ -429,6 +439,7 @@ export class Task {
   constructor(text: string, store: TaskStore | null = null, source = 'chat') {
     this.id = crypto.randomBytes(5).toString('hex');
     this.text = text;
+    this.title = deriveConversationTitle(text);
     this.source = source;
     this.created = nowIso();
     this.store = store;
@@ -455,6 +466,7 @@ export class Task {
     return redact({
       id: this.id,
       task: this.text,
+      title: this.title,
       source: this.source,
       status: this.status,
       created: this.created,
@@ -481,6 +493,7 @@ export class Task {
   static restore(rec: Record<string, any>, events: TaskEvent[], store: TaskStore): Task {
     const tObj = new Task(rec.task || '', store, rec.source || 'chat');
     tObj.id = rec.id;
+    tObj.title = typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : deriveConversationTitle(rec.task || '');
     tObj.status = rec.status || 'done';
     tObj.created = rec.created || nowIso();
     tObj.finished = rec.finished ?? null;
@@ -674,9 +687,29 @@ export class Task {
         skipped: e.skipped,
       }));
     const files: string[] = [];
+    const writtenTools: Record<string, string> = {
+      write_file: '',
+      edit_file: '',
+      pdf_create: '.pdf',
+      docx_create: '.docx',
+      xlsx_create: '.xlsx',
+      pptx_create: '.pptx',
+      image_generate: '.png',
+      audio_tts: '.wav',
+      svg_create: '.svg',
+    };
     for (const e of audits) {
-      if ((e.tool === 'write_file' || e.tool === 'edit_file') && e.ok && e.args?.path) {
-        if (!files.includes(e.args.path)) files.push(e.args.path);
+      if (e.tool && e.tool in writtenTools && e.ok && e.args?.path) {
+        let fp = String(e.args.path);
+        const ext = writtenTools[e.tool];
+        if (ext) {
+          if (e.tool === 'image_generate') {
+            if (!/\.(png|jpe?g|webp)$/i.test(fp)) fp += ext;
+          } else if (!fp.endsWith(ext)) {
+            fp += ext;
+          }
+        }
+        if (!files.includes(fp)) files.push(fp);
       }
     }
     for (const m of merges) {
@@ -744,6 +777,7 @@ export class Task {
     const d: Record<string, any> = {
       id: this.id,
       task: this.text,
+      title: this.title,
       status: this.status,
       created: this.created,
       finished: this.finished,
@@ -947,6 +981,7 @@ export class Harness {
   todos: TodoStore;
   bricks: BrickLibrary;
   community: CommunityHub;
+  connectors: ConnectorManager;
   rules = new Map<string, Record<string, any>>();
   schedules = new Map<string, Record<string, any>>();
   private tasks = new Map<string, Task>();
@@ -990,10 +1025,26 @@ export class Harness {
     this.todos = new TodoStore(this.workspace);
     this.bricks = new BrickLibrary(this.workspace);
     this.community = new CommunityHub(this.workspace, this.stateDir);
+    this.connectors = new ConnectorManager(this.stateDir, this.workspace, this.control.secrets);
     this.control.h = this;
     this.restore();
+    this.refreshTelegramBridge();
     this.schedTimer = setInterval(() => this.runDue(), 1000);
     this.schedTimer.unref?.();
+  }
+
+  refreshTelegramBridge(): void {
+    this.connectors.startTelegramPolling(async (chatId, text) => {
+      const task = this.submit(text, null, { source: `telegram:${chatId}` });
+      return await new Promise<string>((resolve) => {
+        const unsub = task.subscribe(() => {
+          if (TERMINAL.has(task.status)) {
+            unsub();
+            resolve(task.result || task.status);
+          }
+        });
+      });
+    });
   }
 
   private saveMeta(): void {
@@ -1009,6 +1060,12 @@ export class Harness {
     for (const { rec, events } of tasks) {
       const tObj = Task.restore(rec, events, this.store);
       this.tasks.set(tObj.id, tObj);
+      this.memory.upsertConversation({
+        id: tObj.id,
+        title: tObj.title,
+        created: tObj.created,
+        turns: tObj.turns,
+      });
     }
     if (Array.isArray(meta.rules)) {
       for (const r of meta.rules) {
@@ -1144,6 +1201,7 @@ export class Harness {
       agent.ctx.writePrefix = null;
     }
     agent.ctx.taskId = task.id;
+    agent.ctx.convTitle = task.title;
     agent.ctx.convDir = convFolderRel(task.id, task.dev);
     agent.criticRounds = this.settings.critic ? this.settings.critic_rounds : 0;
     agent.refreshSystem();
@@ -1152,12 +1210,15 @@ export class Harness {
   submit(
     text: string,
     files: any = null,
-    opts: { source?: string; idc?: boolean | null; dev?: string | null; lang?: 'en' | 'fr' | null } = {}
+    opts: { source?: string; idc?: boolean | null; dev?: string | null; lang?: 'en' | 'fr' | null; title?: string | null } = {}
   ): Task {
     if (this.stopping) throw new BusyError('harness is shutting down');
     const decoded = decodeUploads(files, this.maxUploadBytes, this.maxMessageBytes);
     if (opts.dev) this.projects().path(opts.dev);
     const task = new Task(text, this.store, opts.source || 'chat');
+    if (typeof opts.title === 'string' && opts.title.trim()) {
+      task.title = opts.title.trim().slice(0, 80);
+    }
     task.dev = opts.dev || null;
     task.uiLang = opts.lang ? normalizeLang(opts.lang) : null;
     task.idc = opts.idc !== null && opts.idc !== undefined ? Boolean(opts.idc) : Boolean(this.settings.idc);
@@ -1165,6 +1226,7 @@ export class Harness {
       ? writeUploads(this.workspace, path.join(this.workspace, 'uploads', task.id), decoded)
       : [];
     this.tasks.set(task.id, task);
+    this.memory.upsertConversation({ id: task.id, title: task.title, created: task.created, turns: 0 });
     this.startTurn(task, text, saved);
     return task;
   }
@@ -1303,6 +1365,7 @@ export class Harness {
               pathDeny: this.perms.pathDeny,
               writePrefix: task.dev ? `projects/${task.dev}/` : null,
               taskId: task.id,
+              convTitle: task.title,
               convDir: convFolderRel(task.id, task.dev),
               sandboxOn: () => this.sandboxOn(),
               maxOutput: 6000,
@@ -1312,6 +1375,8 @@ export class Harness {
               todos: this.todos,
               bricks: this.bricks,
               community: this.community,
+              connectors: this.connectors,
+              control: this.control,
             },
             confirm: confirmFn,
             onEvent,
@@ -1332,6 +1397,7 @@ export class Harness {
         }
         this.syncIdc(task);
         this.syncDev(task);
+        const turnUserText = task.lastText || task.text;
         const res = await task.agent.run(content);
         task.result = res.answer;
         task.stopReason = res.stop_reason;
@@ -1342,6 +1408,9 @@ export class Harness {
             : res.stop_reason === 'cancelled'
             ? 'cancelled'
             : 'stopped';
+        if ((status === 'done' || status === 'stopped') && task.result) {
+          this.recordTurnMemory(task, turnUserText, task.result);
+        }
       } catch (e: any) {
         task.result = `${e?.name || 'Error'}: ${e?.message || e}`;
         task.stopReason = 'error';
@@ -1352,6 +1421,79 @@ export class Harness {
       task.addEvent('status', { status });
     } finally {
       this.releaseSlot();
+    }
+  }
+
+  private recordTurnMemory(task: Task, userText: string, aiText: string): void {
+    try {
+      const { summary, tags } = compressExchangeDeterministic(userText, aiText);
+      const entry = this.memory.write(summary, 'turn', tags, {
+        convId: task.id,
+        convTitle: task.title,
+        turn: task.turns,
+      });
+      if (entry.id && !this.control.demo() && userText.length + aiText.length > 90) {
+        void this.refineTurnMemoryAsync(entry.id, task, userText, aiText, task.turns === 1);
+      }
+    } catch {
+      // never fail a finished turn because of memory logging
+    }
+  }
+
+  private async refineTurnMemoryAsync(
+    entryId: string,
+    task: Task,
+    userText: string,
+    aiText: string,
+    canUpdateTitle: boolean
+  ): Promise<void> {
+    if (this.stopping) return;
+    try {
+      const backend = this.createBackend();
+      if (backend instanceof MockLLM) return;
+      const uClip = userText.trim().slice(0, 1800);
+      const aClip = aiText.trim().slice(0, 2400);
+      const sys =
+        'Compress this request+response into minimum tokens with zero loss of meaning, facts, constraints, filenames, IDs, or decisions. ' +
+        'Return STRICT JSON only: {"title":"3-6 word title","summary":"U:<core intent+constraints> → A:<outcome/actions/exact values/files>","tags":["kw1","kw2"]}. ' +
+        'Summary rules: telegraphic style in the user language, no greetings or filler, no code blocks, keep exact paths/symbols/numbers, max 240 chars.';
+      const reply = await backend.chat(
+        [
+          { role: 'system', content: sys },
+          { role: 'user', content: `USER:\n${uClip}\n\nASSISTANT:\n${aClip}` },
+        ],
+        undefined,
+        {
+          task: 'general',
+          label: 'brain-compress',
+          temperature: 0.1,
+          max_tokens: 180,
+          signal: AbortSignal.timeout(10_000),
+        }
+      );
+      const raw = String(reply.message?.content || '').trim();
+      const jsonMatch = /\{[\s\S]*\}/.exec(raw);
+      if (!jsonMatch) return;
+      const parsed = JSON.parse(jsonMatch[0]);
+      const nextSummary = typeof parsed?.summary === 'string' ? parsed.summary.trim().slice(0, 260) : '';
+      const nextTitle = typeof parsed?.title === 'string' ? parsed.title.trim().replace(/\s+/g, ' ').slice(0, 64) : '';
+      const nextTags = Array.isArray(parsed?.tags)
+        ? parsed.tags.map((x: any) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 5)
+        : undefined;
+      if (canUpdateTitle && nextTitle && nextTitle.length >= 3) {
+        task.title = nextTitle;
+        task.save();
+        task.addEvent('title', { title: task.title });
+      }
+      if (nextSummary) {
+        this.memory.updateEntry?.(entryId, {
+          text: nextSummary,
+          tags: nextTags,
+          convTitle: task.title,
+        });
+      }
+    } catch {
+      // deterministic summary already saved safely
     }
   }
 
@@ -1368,6 +1510,18 @@ export class Harness {
     if (!task) throw new ConvError(404, 'unknown', 'unknown conversation');
     task.pinned = Boolean(pinned);
     task.save();
+    return task;
+  }
+
+  renameTitle(taskId: string, title: string): Task {
+    const task = this.get(taskId);
+    if (!task) throw new ConvError(404, 'unknown', 'unknown conversation');
+    const clean = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!clean) throw new ConvError(400, 'invalid_title', 'title must be a non-empty string');
+    task.title = clean;
+    task.save();
+    this.memory.upsertConversation?.({ id: task.id, title: clean, created: task.created, turns: task.turns });
+    task.addEvent('title', { title: clean });
     return task;
   }
 
@@ -1603,6 +1757,7 @@ export class Harness {
       addUsage(total, rep.total);
       return {
         id: tObj.id,
+        title: tObj.title,
         task: tObj.text.slice(0, 120),
         status: tObj.status,
         turns: tObj.turns,
@@ -1835,6 +1990,7 @@ export class Harness {
   }
 
   addSkill(name: string, content: string, source = 'workspace') {
+    const cleanSource = source === 'state' ? 'state' : 'workspace';
     const { meta } = parseSkillFile(content);
     if (!SKILL_NAME_RE.test(name) || !meta.description) {
       throw new Error('Invalid skill: name must match [a-z0-9]... and description is required');
@@ -1842,12 +1998,15 @@ export class Harness {
     if (meta.name && meta.name !== name) {
       throw new Error('Frontmatter name does not match folder name');
     }
-    const targetDir = source === 'workspace' ? path.join(this.workspace, 'skills') : path.join(this.stateDir, 'skills');
-    const skillDir = path.join(targetDir, name);
+    const targetDir = path.resolve(cleanSource === 'workspace' ? path.join(this.workspace, 'skills') : path.join(this.stateDir, 'skills'));
+    const skillDir = path.resolve(targetDir, name);
+    if (!skillDir.startsWith(targetDir + path.sep)) {
+      throw new Error('Invalid skill path');
+    }
     fs.mkdirSync(skillDir, { recursive: true });
     fs.writeFileSync(path.join(skillDir, 'SKILL.md'), content, 'utf-8');
     this.skills.reload();
-    return { name, description: meta.description, source };
+    return { name, description: meta.description, source: cleanSource };
   }
 
   deleteSkill(name: string): boolean {

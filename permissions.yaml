@@ -30,6 +30,16 @@ tools:
   browser_select: allow
   browser_scroll: allow
   browser_key: allow
+  office_read: allow
+  pdf_create: allow
+  docx_create: allow
+  xlsx_create: allow
+  pptx_create: allow
+  image_generate: allow
+  audio_tts: allow
+  audio_transcribe: allow
+  svg_create: allow
+  mcp_list: allow
   github_publish: ask
   # shell: deny
   # github_write: deny

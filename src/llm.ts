@@ -801,7 +801,7 @@ function validEnvKey(provider: string, key?: string | null): boolean {
   if (!key) return false;
   const s = key.trim();
   if (!s || s.length < 12 || /\s/.test(s) || /^MY_|^YOUR_|PLACEHOLDER|DUMMY/i.test(s)) return false;
-  if (provider === 'gemini') return s.startsWith('AIza');
+  if (provider === 'gemini') return s.startsWith('AIza') || s.startsWith('AQ.');
   if (provider === 'groq') return s.startsWith('gsk_');
   if (provider === 'openrouter') return s.startsWith('sk-or-');
   if (provider === 'openai') return s.startsWith('sk-');

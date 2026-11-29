@@ -113,9 +113,14 @@ export const KEY_PREFIXES: Array<[string, string | null]> = [
   ['sk-or-', 'openrouter'],
   ['gsk_', 'groq'],
   ['AIza', 'gemini'],
+  ['AQ.', 'gemini'],
   ['sk-ant-', null],
   ['sk-', 'openai'],
 ];
+
+const PROVIDER_KEY_PREFIXES: Record<string, string[]> = {
+  gemini: ['AIza', 'AQ.'],
+};
 
 export class SettingsError extends Error {
   code: string;
@@ -143,6 +148,10 @@ export function detectProvider(secret?: string | null): string | null {
 export function keyFormatOk(provider: string, secret: string): boolean {
   if (!secret || secret.length < 8 || secret.length > MAX_SECRET || /\s/.test(secret)) {
     return false;
+  }
+  const prefixes = PROVIDER_KEY_PREFIXES[provider];
+  if (prefixes?.length) {
+    return prefixes.some((p) => secret.startsWith(p));
   }
   const prefix = PRESETS[provider]?.prefix || '';
   return !prefix || secret.startsWith(prefix);
@@ -864,9 +873,9 @@ export class AppControl {
       label = label.replace(/[^\w .@+-]/g, '').trim().slice(0, 60);
       let prov = detectProvider(key);
       const low = label.toLowerCase();
-      const hinted = ['openrouter', 'groq', 'openai', 'ollama'].find((p) => low.includes(p)) || null;
+      const hinted = ['openrouter', 'groq', 'openai', 'gemini', 'ollama'].find((p) => low.includes(p)) || null;
       if (prov === null || (hinted === 'openrouter' && prov === 'openai')) {
-        if (hinted && ['openrouter', 'groq', 'openai'].includes(hinted)) prov = hinted;
+        if (hinted && ['openrouter', 'groq', 'openai', 'gemini'].includes(hinted)) prov = hinted;
       }
       const row: Record<string, any> = { line: i + 1, label, key, provider: prov };
       if (!key || key.length > MAX_SECRET) row.code = 'format';

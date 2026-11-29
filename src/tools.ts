@@ -3,10 +3,28 @@ import { exec } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { browserState, type BrowserActionResult } from './browser.js';
+import { createSvgGraphic, generateOrEditImage, synthesizeSpeechWav, transcribeAudioFile } from './creative.js';
 import { BrickLibrary, TodoStore, CommunityHub, createWorkspaceSkill } from './extensions.js';
+import {
+  createDocxDocument,
+  createPdfDocument,
+  createPptxPresentation,
+  createXlsxWorkbook,
+  readOfficeDocument,
+} from './office.js';
+import { safeFetch } from './netguard.js';
 import { matchPath } from './permissions.js';
 import { redactText, scrubbedEnv } from './redact.js';
-import type { MemoryEntry, MemoryStore, SkillInfo, SkillLibrary, ToolContext, ToolDef } from './types.js';
+import type {
+  MemoryConversationIndex,
+  MemoryEntry,
+  MemoryStore,
+  MemoryWriteMeta,
+  SkillInfo,
+  SkillLibrary,
+  ToolContext,
+  ToolDef,
+} from './types.js';
 
 export class ToolError extends Error {
   constructor(message: string) {
@@ -15,44 +33,238 @@ export class ToolError extends Error {
   }
 }
 
+const FILLER_PREFIX_RE = /^(?:bonjour|salut|hello|hi|hey|coucou|bonsoir|svp|s'il vous plaît|s'il te plaît|please|peux-tu|est-ce que|pourrais-tu|can you|could you|dis-moi|dites-moi|j'aimerais|i want to|i need to)\b[\s,:;!?-]*/i;
+const STOPWORDS = new Set([
+  'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'd', 'et', 'ou', 'est', 'sont', 'a', 'au', 'aux',
+  'en', 'dans', 'sur', 'pour', 'par', 'avec', 'sans', 'ce', 'cette', 'ces', 'qui', 'que', 'quoi', 'dont',
+  'il', 'elle', 'on', 'nous', 'vous', 'ils', 'elles', 'je', 'tu', 'mon', 'ton', 'son', 'ma', 'ta', 'sa',
+  'the', 'an', 'and', 'or', 'is', 'are', 'was', 'were', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by',
+  'this', 'that', 'it', 'we', 'you', 'they', 'be', 'do', 'does', 'did', 'have', 'has', 'had', 'can', 'could',
+  'fait', 'faire', 'faut', 'bien', 'plus', 'tout', 'tous', 'très', 'pas', 'ne', 'si', 'oui', 'non',
+]);
+
+export function deriveConversationTitle(text: string): string {
+  let clean = redactText(String(text || ''))
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[AIS_METADATA_SECTION_START\][\s\S]*?\[AIS_METADATA_SECTION_END\]/g, ' ')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[`*_#>\[\]()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (let i = 0; i < 3; i++) {
+    const next = clean.replace(FILLER_PREFIX_RE, '').trim();
+    if (next === clean) break;
+    clean = next;
+  }
+  if (!clean) return 'Nouvelle conversation';
+  const firstClause = clean.split(/[?!.\n]+/).map((s) => s.trim()).find(Boolean) || clean;
+  if (firstClause.length <= 54) return firstClause;
+  const cut = firstClause.slice(0, 54);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > 24 ? cut.slice(0, lastSpace) : cut).trim() + '…';
+}
+
+function telegraphicClip(raw: string, maxChars: number): string {
+  let s = redactText(String(raw || ''))
+    .replace(/```[\s\S]*?```/g, ' [code] ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_~>]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (let i = 0; i < 2; i++) {
+    const next = s.replace(FILLER_PREFIX_RE, '').trim();
+    if (next === s) break;
+    s = next;
+  }
+  if (s.length <= maxChars) return s;
+  const cut = s.slice(0, maxChars - 1);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > Math.floor(maxChars * 0.5) ? cut.slice(0, sp) : cut).trim() + '…';
+}
+
+function extractCompactRefs(text: string): string[] {
+  const refs = new Set<string>();
+  const fileMatches = text.match(/(?:src|docs|skills|projects|conversations|\.agent)\/[\w.\-/]+|[\w.-]+\.(?:ts|tsx|js|jsx|json|md|yaml|yml|css|html|py)/g) || [];
+  for (const m of fileMatches) {
+    if (refs.size >= 4) break;
+    refs.add(m.replace(/[),.;:]+$/, ''));
+  }
+  return [...refs];
+}
+
+function extractKeywords(text: string, limit = 5): string[] {
+  const counts = new Map<string, number>();
+  const words = text.toLowerCase().match(/[a-z0-9\u00c0-\u00ff_-]{3,}/g) || [];
+  for (const w of words) {
+    if (STOPWORDS.has(w) || /^\d+$/.test(w)) continue;
+    counts.set(w, (counts.get(w) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
+    .slice(0, limit)
+    .map(([w]) => w);
+}
+
+export function compressExchangeDeterministic(userText: string, aiText: string): { summary: string; tags: string[] } {
+  const u = telegraphicClip(userText, 95);
+  const a = telegraphicClip(aiText, 125);
+  const refs = extractCompactRefs(`${userText}\n${aiText}`);
+  const refPart = refs.length ? ` [${refs.join(',')}]` : '';
+  const summary = `U:${u} → A:${a}${refPart}`.slice(0, 260);
+  const tags = extractKeywords(`${userText} ${aiText}`, 5);
+  return { summary, tags };
+}
+
+function formatCompactTs(iso?: string): string {
+  const s = String(iso || '');
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
+    return s.slice(0, 10) + ' ' + s.slice(11, 16);
+  }
+  return s.slice(0, 16);
+}
+
 export class FileMemory implements MemoryStore {
   root: string;
   profilePath: string;
   journalPath: string;
+  convIndexPath: string;
 
   constructor(root: string) {
     this.root = root;
     fs.mkdirSync(root, { recursive: true });
     this.profilePath = path.join(root, 'profile.md');
     this.journalPath = path.join(root, 'journal.jsonl');
+    this.convIndexPath = path.join(root, 'conversations.json');
     if (!fs.existsSync(this.profilePath)) {
       fs.writeFileSync(this.profilePath, '# Profile\n\n', 'utf-8');
     }
     if (!fs.existsSync(this.journalPath)) {
       fs.writeFileSync(this.journalPath, '', 'utf-8');
     }
+    if (!fs.existsSync(this.convIndexPath)) {
+      fs.writeFileSync(this.convIndexPath, '{}', 'utf-8');
+    }
+  }
+
+  private readConvMap(): Record<string, MemoryConversationIndex> {
+    if (!fs.existsSync(this.convIndexPath)) return {};
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.convIndexPath, 'utf-8'));
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private writeConvMap(map: Record<string, MemoryConversationIndex>): void {
+    try {
+      fs.writeFileSync(this.convIndexPath, JSON.stringify(map, null, 1), 'utf-8');
+    } catch {
+      // ignore
+    }
+  }
+
+  upsertConversation(conv: { id: string; title: string; created?: string; turns?: number }): void {
+    if (!conv?.id) return;
+    const map = this.readConvMap();
+    const prev = map[conv.id];
+    const now = new Date().toISOString();
+    const cleanTitle = redactText(String(conv.title || prev?.title || 'Sans titre')).trim() || 'Sans titre';
+    map[conv.id] = {
+      id: conv.id,
+      title: cleanTitle,
+      created: prev?.created || conv.created || now,
+      updated: now,
+      turns: typeof conv.turns === 'number' ? conv.turns : (prev?.turns ?? 0),
+      entries: prev?.entries ?? 0,
+    };
+    this.writeConvMap(map);
+  }
+
+  conversations(): MemoryConversationIndex[] {
+    return Object.values(this.readConvMap()).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
   }
 
   status() {
-    return { semantic: false, vectors: 0, model: null, error: null };
+    const entries = this.entries();
+    const convs = this.conversations();
+    return {
+      semantic: false,
+      vectors: 0,
+      model: null,
+      error: null,
+      entries: entries.length,
+      conversations: convs.length,
+      path: this.root,
+    };
   }
 
-  write(text: string, kind = 'note', tags: string[] = []): MemoryEntry {
+  write(text: string, kind = 'note', tags: string[] = [], meta: MemoryWriteMeta = {}): MemoryEntry {
     const clean = redactText(text.trim());
     if (!clean) throw new Error('empty memory');
     if (kind === 'profile') {
       fs.appendFileSync(this.profilePath, `- ${clean}\n`, 'utf-8');
       return { kind: 'profile', text: clean };
     }
+    const ts = new Date().toISOString();
+    const convTitle = meta.convTitle ? redactText(String(meta.convTitle).trim()) : undefined;
     const entry: MemoryEntry = {
       id: crypto.randomUUID().replace(/-/g, '').slice(0, 8),
-      ts: new Date().toISOString(),
+      ts,
       kind,
+      ...(meta.convId ? { convId: meta.convId } : {}),
+      ...(convTitle ? { convTitle } : {}),
+      ...(typeof meta.turn === 'number' ? { turn: meta.turn } : {}),
       tags,
       text: clean,
     };
     fs.appendFileSync(this.journalPath, JSON.stringify(entry) + '\n', 'utf-8');
+    if (meta.convId) {
+      const map = this.readConvMap();
+      const prev = map[meta.convId];
+      map[meta.convId] = {
+        id: meta.convId,
+        title: convTitle || prev?.title || 'Sans titre',
+        created: prev?.created || ts,
+        updated: ts,
+        turns: typeof meta.turn === 'number' ? Math.max(prev?.turns ?? 0, meta.turn) : (prev?.turns ?? 0),
+        entries: (prev?.entries ?? 0) + 1,
+      };
+      this.writeConvMap(map);
+    }
     return entry;
+  }
+
+  updateEntry(id: string, patch: { text?: string; tags?: string[]; convTitle?: string }): MemoryEntry | null {
+    if (!id) return null;
+    const all = this.entries();
+    let updated: MemoryEntry | null = null;
+    const next = all.map((e) => {
+      if (e.id !== id) return e;
+      const cleanText = patch.text ? redactText(patch.text.trim()) : e.text;
+      const cleanTitle = patch.convTitle ? redactText(patch.convTitle.trim()) : e.convTitle;
+      updated = {
+        ...e,
+        text: cleanText || e.text,
+        ...(cleanTitle ? { convTitle: cleanTitle } : {}),
+        ...(Array.isArray(patch.tags) ? { tags: patch.tags } : {}),
+      };
+      return updated;
+    });
+    if (!updated) return null;
+    fs.writeFileSync(
+      this.journalPath,
+      next.map((e) => JSON.stringify(e)).join('\n') + (next.length ? '\n' : ''),
+      'utf-8'
+    );
+    const upd = updated as MemoryEntry;
+    if (upd.convId && patch.convTitle) {
+      this.upsertConversation({ id: upd.convId, title: patch.convTitle });
+    }
+    return upd;
   }
 
   private entries(): MemoryEntry[] {
@@ -69,6 +281,16 @@ export class FileMemory implements MemoryStore {
     return out;
   }
 
+  profile(): string[] {
+    return this.profileItems().map((p) => p.text);
+  }
+
+  list(limit = 50, convId?: string): MemoryEntry[] {
+    let all = this.entries();
+    if (convId) all = all.filter((e) => e.convId === convId);
+    return all.slice(-Math.max(1, limit)).reverse();
+  }
+
   private profileItems(): MemoryEntry[] {
     if (!fs.existsSync(this.profilePath)) return [];
     return fs
@@ -79,15 +301,16 @@ export class FileMemory implements MemoryStore {
       .map((l) => ({ id: 'profile', kind: 'profile', text: l.slice(2).trim() }));
   }
 
-  recall(query: string, limit = 5): MemoryEntry[] {
+  recall(query: string, limit = 8): MemoryEntry[] {
     const all = [...this.profileItems(), ...this.entries()];
     const words = String(query || '').toLowerCase().match(/[\w\u00c0-\u00ff]{2,}/g) || [];
     if (!words.length) return all.slice(-limit).reverse().map((e) => ({ ...e, score: 1 }));
     const scored = all
-      .map((e) => {
-        const low = e.text.toLowerCase();
-        const hits = words.filter((w) => low.includes(w)).length;
-        return { ...e, score: Math.round((hits / words.length) * 100) / 100 };
+      .map((e, idx) => {
+        const hay = [e.text, e.convTitle || '', e.convId || '', ...(e.tags || [])].join(' ').toLowerCase();
+        const hits = words.filter((w) => hay.includes(w)).length;
+        const recency = (idx / Math.max(1, all.length)) * 0.05;
+        return { ...e, score: hits ? Math.round((hits / words.length + recency) * 100) / 100 : 0 };
       })
       .filter((e) => (e.score ?? 0) > 0)
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
@@ -108,7 +331,7 @@ export class FileMemory implements MemoryStore {
     });
     fs.writeFileSync(this.profilePath, keptProf.join('\n'), 'utf-8');
     const keptJournal = this.entries().filter((e) => {
-      if (e.id === query || e.text.toLowerCase().includes(q)) {
+      if (e.id === query || e.convId === query || e.text.toLowerCase().includes(q)) {
         removed += 1;
         return false;
       }
@@ -119,8 +342,14 @@ export class FileMemory implements MemoryStore {
   }
 
   context(): string {
-    const prof = this.profileItems().map((p) => `- ${p.text}`);
-    const recent = this.entries().slice(-8).map((e) => `- [${e.kind}] ${e.text}`);
+    const prof = this.profileItems().map((p) => `- [profil] ${p.text}`);
+    const recent = this.entries()
+      .slice(-12)
+      .map((e) => {
+        const ts = e.ts ? `[${formatCompactTs(e.ts)}] ` : '';
+        const conv = e.convId ? `(#${e.convId}${e.convTitle ? ` "${e.convTitle}"` : ''}) ` : '';
+        return `- ${ts}${conv}[${e.kind}] ${e.text}`;
+      });
     return [...prof, ...recent].join('\n');
   }
 }
@@ -224,14 +453,23 @@ function isProtected(ctx: ToolContext, absPath: string, root: string): boolean {
 function resolveWorkspacePath(ctx: ToolContext, rel: string): string {
   const root = fs.realpathSync(ctx.workspace);
   const candidate = path.resolve(root, rel || '.');
-  const realParent = fs.existsSync(candidate) ? fs.realpathSync(candidate) : path.resolve(candidate);
-  if (!inside(root, realParent)) {
+  let probe = candidate;
+  const tail: string[] = [];
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) break;
+    tail.unshift(path.basename(probe));
+    probe = parent;
+  }
+  const realBase = fs.existsSync(probe) ? fs.realpathSync(probe) : path.resolve(probe);
+  const realTarget = tail.length ? path.resolve(realBase, ...tail) : realBase;
+  if (!inside(root, realTarget)) {
     throw new ToolError(`path escapes the workspace: ${rel}`);
   }
-  if (realParent !== root && isProtected(ctx, realParent, root)) {
+  if (realTarget !== root && isProtected(ctx, realTarget, root)) {
     throw new ToolError(`protected file (permissions paths.deny or app data): ${rel}`);
   }
-  return realParent;
+  return realTarget;
 }
 
 function resolveWritablePath(ctx: ToolContext, rel: string): string {
@@ -535,7 +773,7 @@ export function defaultTools(): ToolDef[] {
       execute: async (ctx, a) => {
         const url = String(a.url || '');
         if (!/^https?:\/\//i.test(url)) throw new ToolError('only http(s) URLs are allowed');
-        const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.9.22' } });
+        const r = await safeFetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.9.22' } });
         const ctype = r.headers.get('content-type') || '';
         const raw = await r.text();
         const text = ctype.includes('html') ? htmlToText(raw) : raw;
@@ -560,7 +798,7 @@ export function defaultTools(): ToolDef[] {
       execute: async (_ctx, a) => {
         const base = process.env.AGENT_SEARCH_URL || 'https://html.duckduckgo.com/html/';
         const url = `${base}${base.includes('?') ? '&' : '?'}q=${encodeURIComponent(String(a.query || ''))}`;
-        const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.9.22' } });
+        const r = await safeFetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.9.22' } });
         const body = await r.text();
         const results: string[] = [];
         const lim = Number(a.limit || 8);
@@ -805,25 +1043,37 @@ export function defaultTools(): ToolDef[] {
           throw new ToolError('kind must be note, profile, decision or todo');
         }
         const tags = Array.isArray(a.tags) ? a.tags.map(String) : [];
-        return 'saved: ' + JSON.stringify(ctx.memory.write(String(a.text || ''), kind, tags));
+        return (
+          'saved: ' +
+          JSON.stringify(
+            ctx.memory.write(String(a.text || ''), kind, tags, {
+              convId: ctx.taskId || undefined,
+              convTitle: ctx.convTitle || undefined,
+            })
+          )
+        );
       },
     },
     {
       name: 'memory_recall',
-      description: 'Search durable memory.',
+      description: 'Search shared cross-conversation durable memory (includes timestamps, conversation ID and title).',
       category: 'read',
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'what you are looking for' },
+          query: { type: 'string', description: 'what you are looking for (keywords, filename, convId, or title)' },
           limit: { type: ['integer', 'null'] },
         },
         required: [],
       },
       execute: (ctx, a) => {
-        const hits = ctx.memory.recall(String(a.query || ''), Number(a.limit || 5));
-        const lines = hits.map((h) => `[${h.id}] (${h.kind}, score ${h.score}) ${h.text}`);
-        return lines.length ? `(keywords)\n${lines.join('\n')}` : 'nothing found';
+        const hits = ctx.memory.recall(String(a.query || ''), Number(a.limit || 8));
+        const lines = hits.map((h) => {
+          const ts = h.ts ? `[${formatCompactTs(h.ts)}] ` : '';
+          const conv = h.convId ? `(#${h.convId}${h.convTitle ? ` "${h.convTitle}"` : ''}) ` : '';
+          return `[${h.id}] ${ts}${conv}(${h.kind}, score ${h.score}) ${h.text}`;
+        });
+        return lines.length ? `(shared-brain)\n${lines.join('\n')}` : 'nothing found';
       },
     },
     {
@@ -1054,6 +1304,467 @@ export function defaultTools(): ToolDef[] {
           return `${res.message} (URL: ${res.url})`;
         } catch (e: any) {
           throw new ToolError(e?.message || String(e));
+        }
+      },
+    },
+    // ---- Bureautique (PDF, Word, Excel, PowerPoint) ----
+    {
+      name: 'office_read',
+      description: 'Read and extract text/tables from Office documents (.pdf, .docx, .xlsx, .xlsm, .csv, .pptx) in the workspace.',
+      category: 'read',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'relative path to .pdf, .docx, .xlsx, .csv, or .pptx file' },
+          max_pages: { type: ['integer', 'null'], description: 'max PDF pages to read (default 25)' },
+          sheet: { type: ['string', 'null'], description: 'optional Excel sheet name' },
+        },
+        required: ['path'],
+      },
+      execute: async (ctx, a) => {
+        const p = resolveWorkspacePath(ctx, String(a.path || ''));
+        if (!fs.existsSync(p) || !fs.statSync(p).isFile()) throw new ToolError(`not a file: ${a.path}`);
+        try {
+          return await readOfficeDocument(p, {
+            maxPages: a.max_pages ? Number(a.max_pages) : 25,
+            sheet: a.sheet ? String(a.sheet) : undefined,
+            maxChars: ctx.maxOutput,
+          });
+        } catch (e: any) {
+          throw new ToolError(`office_read failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'pdf_create',
+      description: 'Create a formatted A4 PDF document (.pdf) with title, headings, paragraphs, bullet lists, and tables.',
+      category: 'write',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'output .pdf path (e.g. conversations/<id>/rapport.pdf)' },
+          title: { type: 'string' },
+          subtitle: { type: 'string' },
+          footer: { type: 'string' },
+          sections: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                heading: { type: 'string' },
+                body: { type: 'string' },
+                bullets: { type: 'array', items: { type: 'string' } },
+                table: {
+                  type: 'object',
+                  properties: {
+                    headers: { type: 'array', items: { type: 'string' } },
+                    rows: { type: 'array', items: { type: 'array', items: { type: ['string', 'number', 'boolean', 'null'] } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        required: ['path', 'sections'],
+      },
+      execute: async (ctx, a) => {
+        const rawPath = String(a.path || '').endsWith('.pdf') ? String(a.path) : `${String(a.path || 'document')}.pdf`;
+        const p = resolveWritablePath(ctx, rawPath);
+        try {
+          const res = await createPdfDocument(p, {
+            title: a.title ? String(a.title) : undefined,
+            subtitle: a.subtitle ? String(a.subtitle) : undefined,
+            footer: a.footer ? String(a.footer) : undefined,
+            sections: Array.isArray(a.sections) ? a.sections : [],
+          });
+          return `Created PDF ${rawPath} (${res.pages} page(s), ${res.bytes} bytes)`;
+        } catch (e: any) {
+          throw new ToolError(`pdf_create failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'docx_create',
+      description: 'Create a Word document (.docx) with title, headings, paragraphs, bullets, and tables.',
+      category: 'write',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'output .docx path' },
+          title: { type: 'string' },
+          subtitle: { type: 'string' },
+          sections: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                heading: { type: 'string' },
+                body: { type: 'string' },
+                bullets: { type: 'array', items: { type: 'string' } },
+                table: {
+                  type: 'object',
+                  properties: {
+                    headers: { type: 'array', items: { type: 'string' } },
+                    rows: { type: 'array', items: { type: 'array', items: { type: ['string', 'number', 'boolean', 'null'] } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        required: ['path', 'sections'],
+      },
+      execute: async (ctx, a) => {
+        const rawPath = String(a.path || '').endsWith('.docx') ? String(a.path) : `${String(a.path || 'document')}.docx`;
+        const p = resolveWritablePath(ctx, rawPath);
+        try {
+          const res = await createDocxDocument(p, {
+            title: a.title ? String(a.title) : undefined,
+            subtitle: a.subtitle ? String(a.subtitle) : undefined,
+            sections: Array.isArray(a.sections) ? a.sections : [],
+          });
+          return `Created DOCX ${rawPath} (${res.bytes} bytes)`;
+        } catch (e: any) {
+          throw new ToolError(`docx_create failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'xlsx_create',
+      description: 'Create an Excel workbook (.xlsx) with multiple sheets, styled headers, rows, and Excel formulas (prefix strings with =).',
+      category: 'write',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'output .xlsx path' },
+          sheets: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                headers: { type: 'array', items: { type: 'string' } },
+                rows: { type: 'array', items: { type: 'array', items: { type: ['string', 'number', 'boolean', 'null'] } } },
+              },
+              required: ['name', 'rows'],
+            },
+          },
+        },
+        required: ['path', 'sheets'],
+      },
+      execute: async (ctx, a) => {
+        const rawPath = String(a.path || '').endsWith('.xlsx') ? String(a.path) : `${String(a.path || 'classeur')}.xlsx`;
+        const p = resolveWritablePath(ctx, rawPath);
+        try {
+          const res = await createXlsxWorkbook(p, { sheets: Array.isArray(a.sheets) ? a.sheets : [] });
+          return `Created XLSX ${rawPath} (${res.sheets} sheet(s), ${res.bytes} bytes)`;
+        } catch (e: any) {
+          throw new ToolError(`xlsx_create failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'pptx_create',
+      description: 'Create a 16:9 PowerPoint presentation (.pptx) with a cover slide, bullets, text, tables, and speaker notes.',
+      category: 'write',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'output .pptx path' },
+          title: { type: 'string' },
+          subtitle: { type: 'string' },
+          accent_color: { type: 'string', description: '6-char hex color without #, e.g. 3B5BDB' },
+          slides: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                body: { type: 'string' },
+                bullets: { type: 'array', items: { type: 'string' } },
+                notes: { type: 'string' },
+                table: {
+                  type: 'object',
+                  properties: {
+                    headers: { type: 'array', items: { type: 'string' } },
+                    rows: { type: 'array', items: { type: 'array', items: { type: ['string', 'number', 'boolean', 'null'] } } },
+                  },
+                },
+              },
+              required: ['title'],
+            },
+          },
+        },
+        required: ['path', 'title', 'slides'],
+      },
+      execute: async (ctx, a) => {
+        const rawPath = String(a.path || '').endsWith('.pptx') ? String(a.path) : `${String(a.path || 'presentation')}.pptx`;
+        const p = resolveWritablePath(ctx, rawPath);
+        try {
+          const res = await createPptxPresentation(p, {
+            title: String(a.title || 'Présentation'),
+            subtitle: a.subtitle ? String(a.subtitle) : undefined,
+            accentColor: a.accent_color ? String(a.accent_color) : undefined,
+            slides: Array.isArray(a.slides) ? a.slides : [],
+          });
+          return `Created PPTX ${rawPath} (${res.slides} slides, ${res.bytes} bytes)`;
+        } catch (e: any) {
+          throw new ToolError(`pptx_create failed: ${e?.message || e}`);
+        }
+      },
+    },
+    // ---- Créatif (Image, Audio TTS, Transcription, SVG) ----
+    {
+      name: 'image_generate',
+      description: 'Generate a new image or edit an existing workspace image (.png/.jpg) using the configured Gemini or OpenAI image model.',
+      category: 'write',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'output image path (e.g. conversations/<id>/visuel.png)' },
+          prompt: { type: 'string', description: 'detailed visual description or edit instruction' },
+          aspect_ratio: { type: 'string', enum: ['1:1', '3:4', '4:3', '9:16', '16:9'], description: 'default 1:1' },
+          quality: { type: 'string', enum: ['standard', 'high'], description: 'standard or high' },
+          input_image: { type: ['string', 'null'], description: 'optional workspace image path to edit' },
+        },
+        required: ['path', 'prompt'],
+      },
+      execute: async (ctx, a) => {
+        const rawPath = /\.(png|jpe?g|webp)$/i.test(String(a.path || '')) ? String(a.path) : `${String(a.path || 'image')}.png`;
+        const outPath = resolveWritablePath(ctx, rawPath);
+        const inPath = a.input_image ? resolveWorkspacePath(ctx, String(a.input_image)) : undefined;
+        try {
+          const res = await generateOrEditImage({
+            prompt: String(a.prompt || ''),
+            outputPath: outPath,
+            aspectRatio: a.aspect_ratio ? String(a.aspect_ratio) : '1:1',
+            quality: a.quality === 'high' ? 'high' : 'standard',
+            inputImagePath: inPath,
+            control: ctx.control,
+          });
+          return `Generated image ${rawPath} (${res.bytes} bytes, ${res.model})${res.caption ? `: ${res.caption}` : ''}`;
+        } catch (e: any) {
+          throw new ToolError(`image_generate failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'audio_tts',
+      description: 'Synthesize spoken audio (.wav) from text or a 2-speaker dialogue using Gemini 3.8 TTS.',
+      category: 'write',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'output .wav path' },
+          text: { type: 'string', description: 'text to speak (or summary when multi_speaker is used)' },
+          voice: { type: 'string', enum: ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'], description: 'default Kore' },
+          style: { type: ['string', 'null'], description: 'optional vocal style prompt (e.g. calm narrator)' },
+          multi_speaker: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                speaker: { type: 'string' },
+                voice: { type: 'string', enum: ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'] },
+                text: { type: 'string' },
+                style: { type: 'string' },
+              },
+              required: ['speaker', 'text'],
+            },
+          },
+        },
+        required: ['path', 'text'],
+      },
+      execute: async (ctx, a) => {
+        const rawPath = String(a.path || '').endsWith('.wav') ? String(a.path) : `${String(a.path || 'audio')}.wav`;
+        const outPath = resolveWritablePath(ctx, rawPath);
+        try {
+          const res = await synthesizeSpeechWav({
+            text: String(a.text || ''),
+            outputPath: outPath,
+            voice: a.voice ? String(a.voice) : 'Kore',
+            style: a.style ? String(a.style) : undefined,
+            multiSpeaker: Array.isArray(a.multi_speaker) ? a.multi_speaker : undefined,
+            control: ctx.control,
+          });
+          return `Generated WAV audio ${rawPath} (${res.bytes} bytes, ${res.model})`;
+        } catch (e: any) {
+          throw new ToolError(`audio_tts failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'audio_transcribe',
+      description: 'Transcribe a workspace audio file (.mp3, .wav, .m4a, .ogg, .webm) to text using Gemini 3.5 Transcribe.',
+      category: 'read',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'workspace audio file path' },
+          prompt: { type: ['string', 'null'], description: 'optional transcription instruction' },
+        },
+        required: ['path'],
+      },
+      execute: async (ctx, a) => {
+        const p = resolveWorkspacePath(ctx, String(a.path || ''));
+        if (!fs.existsSync(p) || !fs.statSync(p).isFile()) throw new ToolError(`not a file: ${a.path}`);
+        try {
+          const res = await transcribeAudioFile({
+            audioPath: p,
+            prompt: a.prompt ? String(a.prompt) : undefined,
+            control: ctx.control,
+          });
+          return res.text || '(empty transcription)';
+        } catch (e: any) {
+          throw new ToolError(`audio_transcribe failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'svg_create',
+      description: 'Create a standalone vector graphic, diagram, logo, or visual card (.svg) in the workspace.',
+      category: 'write',
+      subjectKind: 'path',
+      subjectFn: (a) => a.path,
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'output .svg path' },
+          svg: { type: 'string', description: 'complete <svg ...>...</svg> markup' },
+        },
+        required: ['path', 'svg'],
+      },
+      execute: (ctx, a) => {
+        const rawPath = String(a.path || '').endsWith('.svg') ? String(a.path) : `${String(a.path || 'graphic')}.svg`;
+        const p = resolveWritablePath(ctx, rawPath);
+        try {
+          const res = createSvgGraphic(p, String(a.svg || ''));
+          return `Created SVG ${rawPath} (${res.bytes} bytes)`;
+        } catch (e: any) {
+          throw new ToolError(e?.message || String(e));
+        }
+      },
+    },
+    // ---- Productivité (MCP, APIs connectées, Telegram) ----
+    {
+      name: 'mcp_list',
+      description: 'List connected MCP servers and their discovered tools.',
+      category: 'read',
+      parameters: { type: 'object', properties: {}, required: [] },
+      execute: (ctx) => {
+        const list = ctx.connectors?.listMcp ? ctx.connectors.listMcp() : [];
+        if (!list.length) return 'No MCP servers configured yet (add them in Connect page).';
+        return JSON.stringify(
+          list.map((m: any) => ({
+            id: m.id,
+            name: m.name,
+            enabled: m.enabled,
+            status: m.status,
+            tools: (m.tools || []).map((t: any) => ({ name: t.name, read_only: t.read_only, description: t.description })),
+          })),
+          null,
+          2
+        ).slice(0, ctx.maxOutput);
+      },
+    },
+    {
+      name: 'mcp_call',
+      description: 'Execute a tool on an enabled connected MCP server.',
+      category: 'network',
+      subjectKind: 'mcp',
+      subjectFn: (a) => `${a.server}:${a.tool}`,
+      parameters: {
+        type: 'object',
+        properties: {
+          server: { type: 'string', description: 'MCP server id or name' },
+          tool: { type: 'string', description: 'MCP tool name' },
+          arguments: { type: 'object', description: 'tool arguments' },
+        },
+        required: ['server', 'tool'],
+      },
+      execute: async (ctx, a) => {
+        if (!ctx.connectors?.callMcpTool) throw new ToolError('MCP connectors unavailable');
+        try {
+          return await ctx.connectors.callMcpTool(String(a.server || ''), String(a.tool || ''), a.arguments || {});
+        } catch (e: any) {
+          throw new ToolError(`mcp_call failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'api_call',
+      description: 'Call a connected custom REST API configured in the Connect page (auth headers are injected server-side). Pass empty api name to list configured APIs.',
+      category: 'network',
+      subjectKind: 'api',
+      subjectFn: (a) => `${a.method || 'GET'} ${a.api}/${a.path || ''}`,
+      parameters: {
+        type: 'object',
+        properties: {
+          api: { type: 'string', description: 'API id or name (or empty to list)' },
+          method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+          path: { type: 'string', description: 'relative endpoint path' },
+          query: { type: 'object', description: 'optional query params' },
+          body: { type: ['object', 'string', 'null'], description: 'optional request body' },
+        },
+        required: ['api'],
+      },
+      execute: async (ctx, a) => {
+        if (!ctx.connectors?.listApis || !ctx.connectors?.callApi) throw new ToolError('API connectors unavailable');
+        const target = String(a.api || '').trim();
+        if (!target) {
+          const list = ctx.connectors.listApis();
+          return list.length ? JSON.stringify(list, null, 2) : 'No custom APIs configured.';
+        }
+        try {
+          const res = await ctx.connectors.callApi(target, {
+            method: a.method ? String(a.method) : 'GET',
+            path: a.path ? String(a.path) : '',
+            query: a.query || undefined,
+            body: a.body !== undefined ? a.body : undefined,
+          });
+          return `HTTP ${res.status} (${res.ok ? 'ok' : 'error'}):\n${res.body}`.slice(0, ctx.maxOutput);
+        } catch (e: any) {
+          throw new ToolError(`api_call failed: ${e?.message || e}`);
+        }
+      },
+    },
+    {
+      name: 'telegram_send',
+      description: 'Send a message to a Telegram chat using the configured bot token.',
+      category: 'send',
+      subjectKind: 'telegram',
+      subjectFn: (a) => String(a.chat_id || ''),
+      parameters: {
+        type: 'object',
+        properties: {
+          chat_id: { type: 'string', description: 'target Telegram chat ID' },
+          text: { type: 'string', description: 'message text' },
+        },
+        required: ['chat_id', 'text'],
+      },
+      execute: async (ctx, a) => {
+        if (!ctx.connectors?.sendTelegramMessage) throw new ToolError('Telegram connector unavailable');
+        try {
+          const res = await ctx.connectors.sendTelegramMessage(String(a.chat_id || ''), String(a.text || ''));
+          return `Telegram message sent (message_id=${res.message_id})`;
+        } catch (e: any) {
+          throw new ToolError(`telegram_send failed: ${e?.message || e}`);
         }
       },
     },

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertPublicHttpUrl } from './netguard.js';
 import { matchDomain } from './permissions.js';
 
 export interface BrowserLink {
@@ -132,6 +133,23 @@ class BrowserController {
       viewport: { width: 1280, height: 800 },
       userAgent:
         'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    });
+    await this.context.route('**/*', async (route: any) => {
+      const reqUrl = String(route.request().url() || '');
+      if (reqUrl.startsWith('about:') || reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+        await route.continue();
+        return;
+      }
+      if (!/^https?:\/\//i.test(reqUrl)) {
+        await route.abort('blockedbyclient');
+        return;
+      }
+      try {
+        await assertPublicHttpUrl(reqUrl);
+        await route.continue();
+      } catch {
+        await route.abort('blockedbyclient');
+      }
     });
     this.page = await this.context.newPage();
     this.page.on('response', (res: any) => {
@@ -428,6 +446,7 @@ class BrowserController {
   }): Promise<BrowserActionResult> {
     const clean = String(opts.url || '').trim();
     if (!/^https?:\/\//i.test(clean)) throw new Error('URL http(s) requise');
+    await assertPublicHttpUrl(clean);
     this.assertDomainAllowed(clean, opts.domainDeny);
 
     return this.withLock(async () => {

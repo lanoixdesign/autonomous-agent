@@ -4,13 +4,20 @@
   "description": "Small open-source autonomous agent with tools, memory, skills and user-tunable permissions.",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "PORT=3000 tsx watch src/server.ts",
     "build": "tsc --noEmit",
     "start": "tsx src/server.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "@google/genai": "^3.6.1",
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "mammoth": "^1.13.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "pptxgenjs": "^4.0.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

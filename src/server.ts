@@ -44,17 +44,6 @@ const PAGE_ROUTES: Record<string, PageName> = {
   '/dev': 'dev',
 };
 
-const MCP_PRESETS = {
-  files: { name: { en: 'My files', fr: 'Mes fichiers' }, transport: 'stdio', needs: 'folder' },
-  github: {
-    name: { en: 'GitHub', fr: 'GitHub' },
-    transport: 'http',
-    needs: 'token',
-    token_link: 'https://github.com/settings/personal-access-tokens/new',
-  },
-  web: { name: { en: '', fr: '' }, transport: 'http', needs: 'url' },
-};
-
 function makeEnvRouter(stateDir: string): KeyRouter | null {
   const envEntries: KeyEntry[] = [];
   const candidates: Array<[string, string, number]> = [
@@ -216,6 +205,25 @@ export function buildApp() {
   });
 
   app.post('/settings', (req, res) => {
+    if (!checkCsrf(req, control)) {
+      res.status(403).json({ error: 'missing or invalid CSRF token (reload the page)', csrf: true, code: 'csrf' });
+      return;
+    }
+    const expectedTok = (process.env.AGENT_HARNESS_TOKEN || '').trim();
+    if (expectedTok) {
+      const authHdr = String(req.headers.authorization || '');
+      const bearerTok = authHdr.toLowerCase().startsWith('bearer ') ? authHdr.slice(7).trim() : '';
+      const cookieHdr = String(req.headers.cookie || '');
+      const sessPair = cookieHdr.split(';').map((s) => s.trim()).find((s) => s.startsWith('aa_session='));
+      const sessVal = sessPair ? decodeURIComponent(sessPair.slice('aa_session='.length)) : '';
+      const wantSess = crypto.createHmac('sha256', control.csrfSecret).update(`session:${expectedTok}`).digest('hex');
+      const okBearer = bearerTok.length === expectedTok.length && crypto.timingSafeEqual(Buffer.from(bearerTok), Buffer.from(expectedTok));
+      const okSess = sessVal.length === wantSess.length && crypto.timingSafeEqual(Buffer.from(sessVal), Buffer.from(wantSess));
+      if (!okBearer && !okSess) {
+        res.status(401).json({ error: 'authentication required', code: 'unauthorized' });
+        return;
+      }
+    }
     try {
       res.json(h.updateSettings(req.body || {}));
     } catch (e: any) {
@@ -244,20 +252,150 @@ export function buildApp() {
     }
   });
 
+  // Optional token authentication when AGENT_HARNESS_TOKEN is set
+  const expectedToken = (process.env.AGENT_HARNESS_TOKEN || '').trim();
+  const tokenRequired = expectedToken.length > 0;
+  const authFailures = new Map<string, { count: number; resetAt: number }>();
+
+  const parseCookie = (req: Request, name: string): string => {
+    const raw = String(req.headers.cookie || '');
+    for (const part of raw.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      if (part.slice(0, eq).trim() === name) {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      }
+    }
+    return '';
+  };
+
+  const expectedSessionCookie = (): string =>
+    crypto.createHmac('sha256', control.csrfSecret).update(`session:${expectedToken}`).digest('hex');
+
+  const safeEq = (a: string, b: string): boolean => {
+    if (!a || a.length !== b.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  };
+
+  const authCheck = (req: Request): { authenticated: boolean; via: string } => {
+    if (!tokenRequired) return { authenticated: true, via: 'open' };
+    const authHdr = String(req.headers.authorization || '');
+    if (authHdr.toLowerCase().startsWith('bearer ')) {
+      const tok = authHdr.slice(7).trim();
+      if (safeEq(tok, expectedToken)) return { authenticated: true, via: 'bearer' };
+    }
+    const sess = parseCookie(req, 'aa_session');
+    if (sess && safeEq(sess, expectedSessionCookie())) {
+      return { authenticated: true, via: 'cookie' };
+    }
+    return { authenticated: false, via: 'none' };
+  };
+
+  const requireCsrf = (req: Request, res: Response, next: () => void) => {
+    if (!checkCsrf(req, control)) {
+      res.status(403).json({ error: 'missing or invalid CSRF token (reload the page)', csrf: true, code: 'csrf' });
+      return;
+    }
+    next();
+  };
+
+  const isPublicPath = (req: Request): boolean => {
+    const p = req.path;
+    if (
+      p === '/' ||
+      p === '/chat' ||
+      p === '/dashboard' ||
+      p === '/connect' ||
+      p === '/welcome' ||
+      p === '/help' ||
+      p === '/dev' ||
+      p === '/health' ||
+      p === '/conv/csrf' ||
+      p === '/app/status' ||
+      p.startsWith('/auth/') ||
+      p.startsWith('/preview/')
+    ) {
+      return true;
+    }
+    if (p === '/settings' && req.method === 'GET' && (req.headers.accept || '').includes('text/html')) {
+      return true;
+    }
+    if (
+      req.method === 'GET' &&
+      [
+        '/manifest.webmanifest',
+        '/sw.js',
+        '/icon.svg',
+        '/favicon.png',
+        '/favicon.ico',
+        '/icon-192.png',
+        '/icon-512.png',
+        '/apple-touch-icon.png',
+      ].includes(p)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  app.use((req, res, next) => {
+    if (!tokenRequired || isPublicPath(req)) {
+      next();
+      return;
+    }
+    if (authCheck(req).authenticated) {
+      next();
+      return;
+    }
+    res.status(401).json({ error: 'authentication required', code: 'unauthorized' });
+  });
+
   // Auth status / login / logout (open mode when AGENT_HARNESS_TOKEN not set)
-  app.get('/auth/status', (_req, res) => {
-    res.json({ authenticated: true, via: 'open', remote: false, required: false, public_url: h.publicUrl });
+  app.get('/auth/status', (req, res) => {
+    const st = authCheck(req);
+    res.json({
+      authenticated: st.authenticated,
+      via: st.via,
+      remote: false,
+      required: tokenRequired,
+      public_url: h.publicUrl,
+    });
   });
-  app.post('/auth/login', (_req, res) => {
-    res.json({ ok: true, required: false });
+  app.post('/auth/login', requireCsrf, (req, res) => {
+    if (!tokenRequired) {
+      res.json({ ok: true, required: false });
+      return;
+    }
+    const ip = req.ip || 'local';
+    const now = Date.now();
+    const rec = authFailures.get(ip);
+    if (rec && now < rec.resetAt && rec.count >= 10) {
+      res.status(429).json({ error: 'too many failed login attempts' });
+      return;
+    }
+    const supplied = String(req.body?.token || '').trim();
+    if (!safeEq(supplied, expectedToken)) {
+      const nextCount = rec && now < rec.resetAt ? rec.count + 1 : 1;
+      authFailures.set(ip, { count: nextCount, resetAt: now + 5 * 60_000 });
+      res.status(401).json({ error: 'invalid token' });
+      return;
+    }
+    authFailures.delete(ip);
+    res.setHeader(
+      'Set-Cookie',
+      `aa_session=${encodeURIComponent(expectedSessionCookie())}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+    );
+    res.json({ ok: true, required: true });
   });
-  app.post('/auth/logout', (_req, res) => {
+  app.post('/auth/logout', requireCsrf, (_req, res) => {
+    res.setHeader('Set-Cookie', 'aa_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
     res.json({ ok: true });
   });
-  app.post('/auth/pair', (_req, res) => {
-    res.status(400).json({ error: 'no token is set: nothing to pair' });
+  app.post('/auth/pair', requireCsrf, (_req, res) => {
+    res.status(400).json({ error: tokenRequired ? 'pairing is not enabled' : 'no token is set: nothing to pair' });
   });
-  app.post('/auth/revoke-all', (_req, res) => {
+  app.post('/auth/revoke-all', requireCsrf, (_req, res) => {
+    res.setHeader('Set-Cookie', 'aa_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
     res.json({ ok: true, sessions: 0 });
   });
 
@@ -286,20 +424,76 @@ export function buildApp() {
   });
 
   app.get('/app/mcp', (_req, res) => {
-    res.json({ servers: [], presets: MCP_PRESETS, storage: control.secrets.backend });
+    res.json({ servers: h.connectors.listMcp(), presets: h.connectors.mcpPresets(), storage: control.secrets.backend });
   });
 
   app.get('/app/apis', (_req, res) => {
-    res.json({ apis: [], storage: control.secrets.backend });
+    res.json({ apis: h.connectors.listApis(), storage: control.secrets.backend });
   });
 
-  const requireCsrf = (req: Request, res: Response, next: () => void) => {
-    if (!checkCsrf(req, control)) {
-      res.status(403).json({ error: 'missing or invalid CSRF token (reload the page)', csrf: true, code: 'csrf' });
-      return;
+  app.post('/app/apis', requireCsrf, async (req, res) => {
+    try {
+      res.status(201).json(await h.connectors.saveApi(req.body || {}));
+    } catch (e: any) {
+      res.status(400).json({ error: e?.message || 'invalid API connector' });
     }
-    next();
-  };
+  });
+
+  app.post('/app/apis/:id', requireCsrf, async (req, res) => {
+    try {
+      res.json(await h.connectors.saveApi(req.body || {}, String(req.params.id)));
+    } catch (e: any) {
+      res.status(400).json({ error: e?.message || 'invalid API connector' });
+    }
+  });
+
+  app.post('/app/apis/:id/delete', requireCsrf, (req, res) => {
+    if (h.connectors.deleteApi(String(req.params.id))) {
+      res.json({ ok: true });
+    } else {
+      res.status(404).json({ error: 'unknown API connector' });
+    }
+  });
+
+  app.post('/app/mcp', requireCsrf, async (req, res) => {
+    try {
+      res.status(201).json(await h.connectors.saveMcp(req.body || {}));
+    } catch (e: any) {
+      res.status(400).json({ error: e?.message || 'invalid MCP server' });
+    }
+  });
+
+  app.post('/app/mcp/:id', requireCsrf, async (req, res) => {
+    try {
+      res.json(await h.connectors.saveMcp(req.body || {}, String(req.params.id)));
+    } catch (e: any) {
+      res.status(400).json({ error: e?.message || 'invalid MCP server' });
+    }
+  });
+
+  app.post('/app/mcp/:id/test', requireCsrf, async (req, res) => {
+    try {
+      res.json(await h.connectors.testMcp(String(req.params.id)));
+    } catch (e: any) {
+      res.status(404).json({ error: e?.message || 'unknown MCP server' });
+    }
+  });
+
+  app.post('/app/mcp/:id/enable', requireCsrf, (req, res) => {
+    try {
+      res.json(h.connectors.enableMcp(String(req.params.id), Boolean(req.body?.enabled)));
+    } catch (e: any) {
+      res.status(404).json({ error: e?.message || 'unknown MCP server' });
+    }
+  });
+
+  app.post('/app/mcp/:id/delete', requireCsrf, (req, res) => {
+    if (h.connectors.deleteMcp(String(req.params.id))) {
+      res.json({ ok: true });
+    } else {
+      res.status(404).json({ error: 'unknown MCP server' });
+    }
+  });
 
   app.post('/app/settings', requireCsrf, (req, res) => {
     try {
@@ -415,6 +609,14 @@ export function buildApp() {
     }
   });
 
+  app.post('/conv/:id/title', requireCsrf, (req, res) => {
+    try {
+      res.json(h.renameTitle(String(req.params.id), String(req.body?.title || '')).snapshot(false));
+    } catch (e: any) {
+      res.status(e instanceof ConvError ? e.status : 400).json({ error: e.message, code: e.code });
+    }
+  });
+
   app.post('/conv/:id/folder', requireCsrf, (req, res) => {
     const task = h.get(String(req.params.id));
     if (!task) {
@@ -445,7 +647,7 @@ export function buildApp() {
     res.json({ tasks: h.list() });
   });
 
-  app.post('/tasks', (req, res) => {
+  app.post('/tasks', requireCsrf, (req, res) => {
     const data = req.body || {};
     const { text, error } = extractTaskText(data, 'task');
     if (error || !text) {
@@ -461,7 +663,8 @@ export function buildApp() {
       return;
     }
     try {
-      const task = h.submit(text, data.files, { idc: data.idc, dev: data.dev, lang: langArg(data) });
+      const title = typeof data.title === 'string' ? data.title : null;
+      const task = h.submit(text, data.files, { idc: data.idc, dev: data.dev, lang: langArg(data), title });
       res.status(201).json(task.snapshot());
     } catch (e: any) {
       if (e instanceof DevError) res.status(404).json({ error: e.message, code: e.code });
@@ -482,7 +685,7 @@ export function buildApp() {
     res.json(snap);
   });
 
-  app.post('/tasks/:id/messages', (req, res) => {
+  app.post('/tasks/:id/messages', requireCsrf, (req, res) => {
     const data = req.body || {};
     const { text, error } = extractTaskText(data, 'text');
     if (error || !text) {
@@ -490,7 +693,7 @@ export function buildApp() {
       return;
     }
     try {
-      const task = h.send(req.params.id, text, data.files, langArg(data));
+      const task = h.send(String(req.params.id), text, data.files, langArg(data));
       res.status(202).json(task.snapshot(false));
     } catch (e: any) {
       if (e instanceof UploadError) res.status(e.status).json({ error: e.message });
@@ -499,8 +702,8 @@ export function buildApp() {
     }
   });
 
-  app.post('/tasks/:id/cancel', (req, res) => {
-    const task = h.cancel(req.params.id);
+  app.post('/tasks/:id/cancel', requireCsrf, (req, res) => {
+    const task = h.cancel(String(req.params.id));
     if (!task) {
       res.status(404).json({ error: 'unknown task' });
       return;
@@ -508,13 +711,13 @@ export function buildApp() {
     res.status(202).json(task.snapshot(false));
   });
 
-  app.post('/tasks/:id/idc', (req, res) => {
+  app.post('/tasks/:id/idc', requireCsrf, (req, res) => {
     if (typeof req.body?.enabled !== 'boolean') {
       res.status(400).json({ error: "'enabled' (true/false) is required" });
       return;
     }
     try {
-      res.json(h.setTaskIdc(req.params.id, req.body.enabled).snapshot());
+      res.json(h.setTaskIdc(String(req.params.id), req.body.enabled).snapshot());
     } catch (e: any) {
       if (e instanceof BusyError) res.status(409).json({ error: e.message });
       else res.status(404).json({ error: 'unknown task' });
@@ -624,6 +827,14 @@ export function buildApp() {
       '.webp': 'image/webp',
       '.gif': 'image/gif',
       '.svg': 'image/svg+xml',
+      '.wav': 'audio/wav',
+      '.mp3': 'audio/mpeg',
+      '.ogg': 'audio/ogg',
+      '.m4a': 'audio/mp4',
+      '.pdf': 'application/pdf',
+      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     };
     const ctype = mimeByExt[ext] || (data.includes(0) ? 'application/octet-stream' : 'text/plain; charset=utf-8');
     res.setHeader('Content-Type', ctype);
@@ -655,7 +866,7 @@ export function buildApp() {
     res.json({ approvals: h.approvals.list(!('all' in req.query)) });
   });
 
-  app.post('/approvals/:id', (req, res) => {
+  app.post('/approvals/:id', requireCsrf, (req, res) => {
     const decision = req.body?.decision;
     const remember = req.body?.remember ?? null;
     if (decision !== 'approve' && decision !== 'deny') {
@@ -666,7 +877,7 @@ export function buildApp() {
       res.status(400).json({ error: "remember must be 'conversation' or 'session', with approve" });
       return;
     }
-    const ap0 = h.approvals.get(req.params.id);
+    const ap0 = h.approvals.get(String(req.params.id));
     if (!ap0) {
       res.status(404).json({ error: 'unknown approval' });
       return;
@@ -676,7 +887,7 @@ export function buildApp() {
       return;
     }
     try {
-      const { ap, rule } = h.decide(req.params.id, decision === 'approve', remember);
+      const { ap, rule } = h.decide(String(req.params.id), decision === 'approve', remember);
       res.json({ ...ap.asDict(), rule });
     } catch (e: any) {
       res.status(409).json({ error: e.message });
@@ -687,15 +898,15 @@ export function buildApp() {
     res.json({ rules: h.listRules(), never_remembered: [...NEVER_REMEMBER] });
   });
 
-  app.post('/rules/:id/revoke', (req, res) => {
+  app.post('/rules/:id/revoke', requireCsrf, (req, res) => {
     try {
-      res.json(h.revokeRule(req.params.id));
+      res.json(h.revokeRule(String(req.params.id)));
     } catch {
       res.status(404).json({ error: 'unknown rule' });
     }
   });
 
-  app.post('/stop-all', (req, res) => {
+  app.post('/stop-all', requireCsrf, (req, res) => {
     res.json(h.stopAll(Boolean(req.body?.disable_schedules)));
   });
 
@@ -704,7 +915,7 @@ export function buildApp() {
     res.json({ schedules: h.listSchedules() });
   });
 
-  app.post('/schedules', (req, res) => {
+  app.post('/schedules', requireCsrf, (req, res) => {
     try {
       res.status(201).json(h.addSchedule(req.body || {}));
     } catch (e: any) {
@@ -712,30 +923,30 @@ export function buildApp() {
     }
   });
 
-  app.post('/schedules/:id', (req, res) => {
+  app.post('/schedules/:id', requireCsrf, (req, res) => {
     if (typeof req.body?.enabled !== 'boolean') {
       res.status(400).json({ error: "'enabled' (true/false) is required" });
       return;
     }
     try {
-      res.json(h.updateSchedule(req.params.id, req.body.enabled));
+      res.json(h.updateSchedule(String(req.params.id), req.body.enabled));
     } catch {
       res.status(404).json({ error: 'unknown schedule' });
     }
   });
 
-  app.post('/schedules/:id/run', (req, res) => {
+  app.post('/schedules/:id/run', requireCsrf, (req, res) => {
     try {
-      const t = h.runSchedule(req.params.id, true);
+      const t = h.runSchedule(String(req.params.id), true);
       res.status(202).json({ task: t ? t.snapshot(false) : null, skipped: t === null });
     } catch (e: any) {
       res.status(e instanceof BusyError ? 409 : 404).json({ error: e.message });
     }
   });
 
-  app.post('/schedules/:id/delete', (req, res) => {
+  app.post('/schedules/:id/delete', requireCsrf, (req, res) => {
     try {
-      res.json(h.deleteSchedule(req.params.id));
+      res.json(h.deleteSchedule(String(req.params.id)));
     } catch {
       res.status(404).json({ error: 'unknown schedule' });
     }
@@ -746,7 +957,7 @@ export function buildApp() {
     res.json({ skills: h.listSkills() });
   });
 
-  app.post('/skills', (req, res) => {
+  app.post('/skills', requireCsrf, (req, res) => {
     try {
       res.status(201).json(h.addSkill(String(req.body?.name || '').trim(), String(req.body?.content || ''), req.body?.source || 'workspace'));
     } catch (e: any) {
@@ -754,12 +965,38 @@ export function buildApp() {
     }
   });
 
-  app.post('/skills/:name/delete', (req, res) => {
-    if (h.deleteSkill(req.params.name)) {
+  app.post('/skills/:name/delete', requireCsrf, (req, res) => {
+    if (h.deleteSkill(String(req.params.name))) {
       res.json({ ok: true });
     } else {
       res.status(404).json({ error: 'skill not found or not deletable' });
     }
+  });
+
+  // Shared Brain / Cross-conversation Memory
+  app.get('/memory', (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const convId = typeof req.query.convId === 'string' ? req.query.convId.trim() : undefined;
+    const limit = Math.max(1, Math.min(500, Number(req.query.limit || 50) || 50));
+    const entries = q
+      ? h.memory.recall(q, limit)
+      : (h.memory.list ? h.memory.list(limit, convId || undefined) : []);
+    res.json({
+      status: h.memory.status(),
+      profile: h.memory.profile ? h.memory.profile() : [],
+      conversations: h.memory.conversations ? h.memory.conversations() : [],
+      entries,
+    });
+  });
+
+  app.post('/memory/forget', requireCsrf, (req, res) => {
+    const q = String(req.body?.query || '').trim();
+    if (!q) {
+      res.status(400).json({ error: "'query' is required" });
+      return;
+    }
+    const removed = h.memory.forget(q);
+    res.json({ ok: true, removed });
   });
 
   // todo.md — missing capabilities backlog
@@ -767,7 +1004,7 @@ export function buildApp() {
     res.json({ items: h.todos.list(), raw: h.todos.readRaw() });
   });
 
-  app.post('/todos', (req, res) => {
+  app.post('/todos', requireCsrf, (req, res) => {
     try {
       const { item, created } = h.todos.add({
         title: String(req.body?.title || ''),
@@ -780,7 +1017,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/todos/:id/toggle', (req, res) => {
+  app.post('/todos/:id/toggle', requireCsrf, (req, res) => {
     try {
       const done = Boolean(req.body?.done);
       const { item } = h.todos.update(String(req.params.id || ''), { status: done ? 'done' : 'pending' });
@@ -790,7 +1027,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/todos/:id/delete', (req, res) => {
+  app.post('/todos/:id/delete', requireCsrf, (req, res) => {
     try {
       h.todos.update(String(req.params.id || ''), { status: 'delete' });
       res.json({ ok: true, items: h.todos.list(), raw: h.todos.readRaw() });
@@ -799,7 +1036,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/todos/:id/build', (req, res) => {
+  app.post('/todos/:id/build', requireCsrf, (req, res) => {
     try {
       const task = h.buildTodoWithAgent(String(req.params.id || ''), langArg(req.body || {}));
       res.status(201).json(task.snapshot());
@@ -813,7 +1050,7 @@ export function buildApp() {
     res.json({ bricks: h.bricks.list() });
   });
 
-  app.post('/bricks/:id/toggle', (req, res) => {
+  app.post('/bricks/:id/toggle', requireCsrf, (req, res) => {
     try {
       const brick = h.bricks.setEnabled(String(req.params.id || ''), Boolean(req.body?.enabled));
       res.json({ brick, bricks: h.bricks.list() });
@@ -822,7 +1059,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/bricks/:id/delete', (req, res) => {
+  app.post('/bricks/:id/delete', requireCsrf, (req, res) => {
     if (h.bricks.delete(String(req.params.id || ''))) {
       res.json({ ok: true, bricks: h.bricks.list() });
     } else {
@@ -867,7 +1104,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/community/sync', async (_req, res) => {
+  app.post('/community/sync', requireCsrf, async (_req, res) => {
     try {
       const syncRes = await h.community.sync(true);
       res.json(syncRes);
@@ -876,7 +1113,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/community/import', (req, res) => {
+  app.post('/community/import', requireCsrf, (req, res) => {
     try {
       const result = h.community.importItem(String(req.body?.id || ''), h.bricks, h.skills);
       res.json({ ok: true, result, bricks: h.bricks.list(), skills: h.listSkills() });
@@ -885,7 +1122,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/bricks/:id/publish', async (req, res) => {
+  app.post('/bricks/:id/publish', requireCsrf, async (req, res) => {
     try {
       const result = await h.community.publishToGitHub('brick', String(req.params.id || ''), h.bricks, h.skills, req.body?.token, req.body?.repo);
       res.json(result);
@@ -894,7 +1131,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/skills/:name/publish', async (req, res) => {
+  app.post('/skills/:name/publish', requireCsrf, async (req, res) => {
     try {
       const result = await h.community.publishToGitHub('skill', String(req.params.name || ''), h.bricks, h.skills, req.body?.token, req.body?.repo);
       res.json(result);
@@ -908,7 +1145,7 @@ export function buildApp() {
     res.json({ available: true, ...h.listFiles() });
   });
 
-  app.post('/files', (req, res) => {
+  app.post('/files', requireCsrf, (req, res) => {
     try {
       res.status(201).json({ saved: h.addFiles(req.body?.files) });
     } catch (e: any) {
@@ -939,7 +1176,7 @@ export function buildApp() {
     res.json({ available: true, projects: h.projects().list(), sandbox: h.sandboxOn(), python: false });
   });
 
-  app.post('/dev/projects', (req, res) => {
+  app.post('/dev/projects', requireCsrf, (req, res) => {
     try {
       const info = h.projects().create(String(req.body?.name || ''), String(req.body?.kind || ''), String(req.body?.lang || h.lang));
       h.audit(null, { event: 'dev_create', project: info.name, kind: info.kind });
@@ -950,7 +1187,7 @@ export function buildApp() {
     }
   });
 
-  app.post('/dev/test', async (req, res) => {
+  app.post('/dev/test', requireCsrf, async (req, res) => {
     try {
       const result = await h.projects().test(String(req.body?.project || ''));
       h.audit(null, { event: 'dev_test', project: req.body?.project, ok: result.ok, runner: result.runner });
@@ -1019,7 +1256,7 @@ export function buildApp() {
   app.get('/browser/log', (_req, res) => {
     res.json(browserState.statusPayload());
   });
-  app.post('/browser/navigate', async (req, res) => {
+  app.post('/browser/navigate', requireCsrf, async (req, res) => {
     const rawUrl = String(req.body?.url || '').trim();
     if (!rawUrl) {
       res.status(400).json({ error: 'URL requise' });
@@ -1034,7 +1271,7 @@ export function buildApp() {
       res.status(msg.includes('refusé') ? 403 : 400).json({ error: msg });
     }
   });
-  app.post('/browser/reload', async (_req, res) => {
+  app.post('/browser/reload', requireCsrf, async (_req, res) => {
     try {
       await browserState.reload('user');
       res.json(browserState.statusPayload());
@@ -1042,15 +1279,15 @@ export function buildApp() {
       res.status(400).json({ error: e?.message || 'reload failed' });
     }
   });
-  app.post('/browser/back', async (_req, res) => {
+  app.post('/browser/back', requireCsrf, async (_req, res) => {
     await browserState.back('user');
     res.json(browserState.statusPayload());
   });
-  app.post('/browser/forward', async (_req, res) => {
+  app.post('/browser/forward', requireCsrf, async (_req, res) => {
     await browserState.forward('user');
     res.json(browserState.statusPayload());
   });
-  app.post('/browser/click', async (req, res) => {
+  app.post('/browser/click', requireCsrf, async (req, res) => {
     try {
       await browserState.click({
         source: 'user',
@@ -1065,7 +1302,7 @@ export function buildApp() {
       res.status(400).json({ error: e?.message || 'click failed' });
     }
   });
-  app.post('/browser/type', async (req, res) => {
+  app.post('/browser/type', requireCsrf, async (req, res) => {
     try {
       await browserState.typeText({
         source: 'user',
@@ -1080,7 +1317,7 @@ export function buildApp() {
       res.status(400).json({ error: e?.message || 'type failed' });
     }
   });
-  app.post('/browser/key', async (req, res) => {
+  app.post('/browser/key', requireCsrf, async (req, res) => {
     try {
       await browserState.pressKey({
         source: 'user',
@@ -1091,7 +1328,7 @@ export function buildApp() {
       res.status(400).json({ error: e?.message || 'key failed' });
     }
   });
-  app.post('/browser/scroll', async (req, res) => {
+  app.post('/browser/scroll', requireCsrf, async (req, res) => {
     try {
       await browserState.scroll({
         source: 'user',
@@ -1103,7 +1340,7 @@ export function buildApp() {
       res.status(400).json({ error: e?.message || 'scroll failed' });
     }
   });
-  app.post('/browser/control', (req, res) => {
+  app.post('/browser/control', requireCsrf, (req, res) => {
     browserState.userControl = Boolean(req.body?.user_control);
     res.json(browserState.statusPayload());
   });
@@ -1117,26 +1354,36 @@ export function buildApp() {
     res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     res.send(buf);
   });
-  app.post('/browser/visible', (req, res) => {
+  app.post('/browser/visible', requireCsrf, (req, res) => {
     browserState.visible = Boolean(req.body?.visible);
     res.json(browserState.statusPayload());
   });
-  app.post('/browser/session', async (req, res) => {
+  app.post('/browser/session', requireCsrf, async (req, res) => {
     const deleted = await browserState.clearDomainSession(String(req.body?.domain || ''));
     res.json({ deleted, ...browserState.statusPayload() });
   });
 
-  app.post('/telegram/token', (req, res) => {
+  app.get('/telegram/status', (_req, res) => {
+    res.json(h.connectors.telegramStatus());
+  });
+
+  app.post('/telegram/token', requireCsrf, (req, res) => {
     const tok = String(req.body?.token || '').trim();
+    if (tok && (tok.length < 10 || tok.length > 160 || /[\s/?&#]/.test(tok))) {
+      res.status(400).json({ error: 'Format de jeton Telegram invalide' });
+      return;
+    }
     if (tok) control.secrets.set('telegram:token', tok);
     else control.secrets.delete('telegram:token');
-    res.json({ ok: true });
+    h.refreshTelegramBridge();
+    res.json({ ok: true, ...h.connectors.telegramStatus() });
   });
 
   return app;
 }
 
-const port = Number(process.env.PORT) || 3000;
+const envPort = Number(process.env.APP_PORT) || (process.env.PORT && process.env.PORT !== '8080' ? Number(process.env.PORT) : 3000);
+const port = Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
 const app = buildApp();
 app.listen(port, '0.0.0.0', () => {
   console.log(`Autonomous Agent running at http://0.0.0.0:${port}`);

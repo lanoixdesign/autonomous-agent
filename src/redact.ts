@@ -6,9 +6,11 @@ const SECRET_RE = [
   /sk-ant-[A-Za-z0-9_-]{12,}/g,
   /gsk_[A-Za-z0-9]{12,}/g,
   /AIza[0-9A-Za-z_-]{20,}/g,
+  /AQ\.[0-9A-Za-z_.-]{20,}/g,
   /ghp_[A-Za-z0-9]{20,}/g,
   /gho_[A-Za-z0-9]{20,}/g,
   /github_pat_[A-Za-z0-9_]{20,}/g,
+  /(?:\/bot|\b)\d{8,12}:[A-Za-z0-9_-]{30,}\b/g,
   /Bearer\s+[A-Za-z0-9._-]{16,}/gi,
 ];
 
