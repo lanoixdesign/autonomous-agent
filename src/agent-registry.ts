@@ -239,8 +239,7 @@ export class AgentRegistry {
     return publicAgent(rec);
   }
 
-  create(input: { name: string; role?: string; tools?: unknown; appearance?: unknown }, now = new Date()): AgentRecord {
-    this.ensureMain();
+  preview(input: { name: string; role?: string; tools?: unknown; appearance?: unknown }): { name: string; role: string; tools: string[] | null; appearance?: AgentAppearance } {
     const name = String(input.name || '').trim();
     if (!name) throw new AgentError(400, 'name_required', 'a name is required');
     if (name.length > MAX_AGENT_NAME) throw new AgentError(400, 'name_long', `name must be at most ${MAX_AGENT_NAME} characters`);
@@ -248,6 +247,12 @@ export class AgentRegistry {
     if (role.length > MAX_AGENT_ROLE) throw new AgentError(400, 'role_long', `role must be at most ${MAX_AGENT_ROLE} characters`);
     const tools = normalizeTools(input.tools);
     const appearance = normalizeAppearance(input.appearance);
+    return { name, role, tools, ...(appearance ? { appearance } : {}) };
+  }
+
+  create(input: { name: string; role?: string; tools?: unknown; appearance?: unknown }, now = new Date()): AgentRecord {
+    this.ensureMain();
+    const { name, role, tools, appearance } = this.preview(input);
     const ts = now.toISOString();
     let id = newId();
     while (this.agents.has(id) || id === MAIN_AGENT_ID) id = newId();

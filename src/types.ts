@@ -48,6 +48,7 @@ export interface ToolContext {
   maxOutput: number;
   shellTimeout: number;
   memory: MemoryStore;
+  privateMemory?: MemoryStore;
   skills: SkillLibrary;
   todos?: TodoStoreLike;
   bricks?: BrickLibraryLike;
