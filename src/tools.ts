@@ -1770,3 +1770,24 @@ export function defaultTools(): ToolDef[] {
     },
   ];
 }
+
+
+export function knownToolNames(): string[] {
+  return defaultTools().map((t) => t.name);
+}
+
+export function catalogTools(): Array<{ name: string; category: string; description: string }> {
+  return defaultTools().map((t) => ({
+    name: t.name,
+    category: t.category || 'other',
+    description: String(t.description || ''),
+  }));
+}
+
+/** null/undefined = every default tool; otherwise only the named ones (unknown names ignored). */
+export function toolsForAllowlist(allowed: string[] | null | undefined): ToolDef[] {
+  const all = defaultTools();
+  if (allowed == null) return all;
+  const want = new Set(allowed);
+  return all.filter((t) => want.has(t.name));
+}

@@ -18,6 +18,7 @@ import {
 } from './llm.js';
 import { Permissions } from './permissions.js';
 import { MASK as MASK_TEXT, redact, shortValue } from './redact.js';
+import { AgentRegistry, MAIN_AGENT_ID, type AgentRecord } from './agent-registry.js';
 import {
   FileMemory,
   FileSkillLibrary,
@@ -26,6 +27,7 @@ import {
   defaultTools,
   deriveConversationTitle,
   parseSkillFile,
+  toolsForAllowlist,
 } from './tools.js';
 import type { AgentNodeInfo, IDCConfigData, TaskEvent, UsageCounters } from './types.js';
 import { detectLang, hasEnKey, normalizeLang, t } from './ui/render.js';
@@ -433,6 +435,7 @@ export class Task {
   uiLang: 'en' | 'fr' | null = null;
   lastText: string | null = null;
   pinned = false;
+  ownerId = MAIN_AGENT_ID;
   store: TaskStore | null;
   private listeners = new Set<() => void>();
 
@@ -482,6 +485,7 @@ export class Task {
       idc: this.idc,
       dev: this.dev,
       pinned: this.pinned,
+      agent_id: this.ownerId,
       idc_commitments: this.commitments(),
     });
   }
@@ -507,6 +511,7 @@ export class Task {
     tObj.idc = Boolean(rec.idc);
     tObj.dev = typeof rec.dev === 'string' ? rec.dev : null;
     tObj.pinned = rec.pinned === true;
+    tObj.ownerId = typeof rec.agent_id === 'string' && rec.agent_id.trim() ? rec.agent_id.trim() : MAIN_AGENT_ID;
     tObj.idcSaved = Array.isArray(rec.idc_commitments) ? rec.idc_commitments : [];
     if (Array.isArray(rec.agents) && rec.agents.length) {
       tObj.agents = {};
@@ -788,6 +793,7 @@ export class Task {
       idc: this.idc,
       dev: this.dev,
       pinned: this.pinned,
+      agent_id: this.ownerId,
       folder: convFolderRel(this.id, this.dev),
     };
     if (full) {
@@ -977,6 +983,7 @@ export class Harness {
   csrfSecret = crypto.randomBytes(32);
   denyPaths: string[];
   memory: FileMemory;
+  agentRegistry: AgentRegistry;
   skills: FileSkillLibrary;
   todos: TodoStore;
   bricks: BrickLibrary;
@@ -1010,6 +1017,8 @@ export class Harness {
     this.denyPaths = [this.stateDir];
     this.approvals = new ApprovalQueue(Number(this.control.cfg.get('approval_timeout') || 300));
     this.store = new JsonFileStore(this.stateDir);
+    this.agentRegistry = new AgentRegistry(this.stateDir, this.control.cfg.get('lang') || this.lang);
+    this.agentRegistry.ensureMain();
     this.settings = {
       idc: Boolean(this.idcConfig.enabled),
       critic: false,
@@ -1067,6 +1076,7 @@ export class Harness {
         turns: tObj.turns,
       });
     }
+    this.migrateConversationOwners();
     if (Array.isArray(meta.rules)) {
       for (const r of meta.rules) {
         if (r?.id && r.task_id && this.tasks.has(r.task_id)) {
@@ -1204,13 +1214,16 @@ export class Harness {
     agent.ctx.convTitle = task.title;
     agent.ctx.convDir = convFolderRel(task.id, task.dev);
     agent.criticRounds = this.settings.critic ? this.settings.critic_rounds : 0;
+    const profile = this.agentRegistry.get(task.ownerId) || this.agentRegistry.main();
+    agent.personaName = profile.name;
+    agent.personaRole = profile.role;
     agent.refreshSystem();
   }
 
   submit(
     text: string,
     files: any = null,
-    opts: { source?: string; idc?: boolean | null; dev?: string | null; lang?: 'en' | 'fr' | null; title?: string | null } = {}
+    opts: { source?: string; idc?: boolean | null; dev?: string | null; lang?: 'en' | 'fr' | null; title?: string | null; agentId?: string | null } = {}
   ): Task {
     if (this.stopping) throw new BusyError('harness is shutting down');
     const decoded = decodeUploads(files, this.maxUploadBytes, this.maxMessageBytes);
@@ -1219,6 +1232,7 @@ export class Harness {
     if (typeof opts.title === 'string' && opts.title.trim()) {
       task.title = opts.title.trim().slice(0, 80);
     }
+    task.ownerId = this.agentRegistry.resolve(opts.agentId).id;
     task.dev = opts.dev || null;
     task.uiLang = opts.lang ? normalizeLang(opts.lang) : null;
     task.idc = opts.idc !== null && opts.idc !== undefined ? Boolean(opts.idc) : Boolean(this.settings.idc);
@@ -1354,9 +1368,10 @@ export class Harness {
       let status = 'done';
       try {
         if (!task.agent) {
+          const profile = this.agentRegistry.get(task.ownerId) || this.agentRegistry.main();
           const agent = new Agent({
             llm: this.createBackend(),
-            tools: defaultTools(),
+            tools: toolsForAllowlist(profile.tools),
             permissions: this.perms,
             auditRecord: (entry) => this.audit(task, entry),
             ctx: {
@@ -1501,8 +1516,48 @@ export class Harness {
     return this.tasks.get(taskId);
   }
 
-  list(): Array<Record<string, any>> {
-    return [...this.tasks.values()].map((tObj) => tObj.snapshot(false));
+  list(agentId?: string | null): Array<Record<string, any>> {
+    const all = [...this.tasks.values()].map((tObj) => tObj.snapshot(false));
+    const filter = String(agentId || '').trim();
+    if (!filter) return all;
+    return all.filter((t) => t.agent_id === filter);
+  }
+
+  listAgents(): AgentRecord[] {
+    return this.agentRegistry.list();
+  }
+
+  createAgent(input: { name: string; role?: string; tools?: unknown; appearance?: unknown }): AgentRecord {
+    return this.agentRegistry.create(input);
+  }
+
+  updateAgent(id: string, input: { name?: string; role?: string; tools?: unknown; appearance?: unknown }): AgentRecord {
+    return this.agentRegistry.update(id, input);
+  }
+
+  deleteAgent(id: string): { id: string; reassignTo: string; moved: number } {
+    const { id: removed, reassignTo } = this.agentRegistry.remove(id);
+    let moved = 0;
+    for (const task of this.tasks.values()) {
+      if (task.ownerId === removed) {
+        task.ownerId = reassignTo;
+        task.save();
+        moved += 1;
+      }
+    }
+    return { id: removed, reassignTo, moved };
+  }
+
+  private migrateConversationOwners(): void {
+    this.agentRegistry.migrateOwnerIds(
+      [...this.tasks.values()].map((task) => ({
+        ownerId: task.ownerId,
+        setOwner: (id: string) => {
+          task.ownerId = id;
+          task.save();
+        },
+      }))
+    );
   }
 
   pin(taskId: string, pinned: boolean): Task {

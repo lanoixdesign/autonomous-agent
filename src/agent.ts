@@ -140,6 +140,8 @@ export class Agent {
   langHint: string | null = null;
   criticRounds = 0;
   keyTask = 'general';
+  personaName = '';
+  personaRole = '';
   messages: ChatMessage[] = [];
   private childCounter = 0;
   private childrenTotal = 0;
@@ -303,8 +305,13 @@ export class Agent {
     if (this.tools.has('handoff')) {
       swarmText += '\n- You can hand the whole task over to another specialist with handoff: they receive your context and answer the user; you stop.';
     }
+    const persona =
+      this.personaName || this.personaRole
+        ? `\n\nYou are ${this.personaName || 'an assistant'}.${this.personaRole ? ` Your role: ${this.personaRole}.` : ''} Stay in this role unless the user asks otherwise.`
+        : '';
     return (
       SYSTEM_PROMPT_BASE +
+      persona +
       swarmText +
       (idx ? `\n\nAvailable skills (load_skill to read one):\n${idx}` : '') +
       (bricks ? `\n\nInstalled UI bricks (brick_list / brick_create):\n${bricks}` : '') +
