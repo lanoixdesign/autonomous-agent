@@ -134,6 +134,7 @@ Advanced mode, see [Simple and Advanced mode](simple-mode.md)):
   "allow".
 - **IDC mode** (Expert): on/off and its parameters.
 - **Phone access**: turn it on, pick Tailscale or Cloudflare, show the QR code, generate a new token.
+- **Telegram**: talk to the agent from Telegram. A short three-step guide is in [Telegram](telegram.md).
 - **App**: version, **Restart** (shown when a change needs it) and **Quit** (stops the server cleanly;
   also in the chat sidebar).
 
@@ -304,6 +305,7 @@ et **Mes fichiers** apparaissent en mode avancé, voir [Mode simple et mode avan
   **dépense** ne peuvent jamais être mis sur « autoriser ».
 - **Mode IDC** (Expert) : activé/désactivé et ses paramètres.
 - **Accès téléphone** : l'activer, choisir Tailscale ou Cloudflare, afficher le QR code, générer un nouveau jeton.
+- **Telegram** : parler à l'agent depuis Telegram. Le guide en trois étapes est dans [Telegram](telegram.md#francais).
 - **Application** : version, **Redémarrer** (proposé quand un changement l'exige) et **Quitter** (arrête
   proprement le serveur ; aussi dans la barre latérale du chat).
 
