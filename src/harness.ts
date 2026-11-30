@@ -1620,7 +1620,7 @@ export class Harness {
     return this.createProposal && this.createProposal.id === proposal.id ? this.createProposal : proposal;
   }
 
-  confirmAgentCreate(id: string, input: { name?: string; role?: string; tools?: unknown }): AgentRecord {
+  confirmAgentCreate(id: string, input: { name?: string; role?: string; tools?: unknown; appearance?: unknown }): AgentRecord {
     const p = this.createProposal;
     if (!p || p.id !== String(id || '').trim()) throw new AgentError(404, 'unknown_proposal', 'unknown proposal');
     if (p.status !== 'pending') throw new AgentError(400, 'proposal_closed', 'this proposal is no longer pending');
@@ -1628,6 +1628,7 @@ export class Harness {
       name: input.name !== undefined ? String(input.name) : p.name,
       role: input.role !== undefined ? String(input.role) : p.role,
       tools: input.tools !== undefined ? input.tools : p.tools,
+      appearance: input.appearance,
     });
     p.status = 'approved';
     p.decided = new Date().toISOString();

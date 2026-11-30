@@ -5,6 +5,8 @@ import {
   AgentError,
   AgentRegistry,
   MAIN_AGENT_ID,
+  DEFAULT_EYES,
+  DEFAULT_MAIN_COLOR,
   defaultAgentName,
   normalizeTools,
 } from '../src/agent-registry.ts';
@@ -45,6 +47,35 @@ eq(defaultAgentName(null), 'My first agent', 'fallback default name is English')
   assert(fs.existsSync(path.join(dir, 'agents', 'main', 'memory', 'profile.md')), 'private memory dir is created');
   assert(reg.ensureMain().id === MAIN_AGENT_ID, 'ensureMain is idempotent');
   eq(reg.list().length, 1, 'only the main agent exists at first');
+  eq(main.appearance?.color, DEFAULT_MAIN_COLOR, 'main agent gets the default slate color');
+  eq(main.appearance?.eyes, DEFAULT_EYES, 'main agent starts with a neutral expression');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+{
+  const dir = tmpDir();
+  const file = path.join(dir, 'agents.json');
+  fs.writeFileSync(file, JSON.stringify({ agents: [
+    { id: 'main', name: 'Legacy main', role: '', tools: null, main: true, created: '2020-01-01T00:00:00.000Z', updated: '2020-01-01T00:00:00.000Z' },
+    { id: 'a1', name: 'Legacy helper', role: 'Helps', tools: null, main: false, created: '2020-01-02T00:00:00.000Z', updated: '2020-01-02T00:00:00.000Z' },
+  ] }, null, 1));
+  const reg = new AgentRegistry(dir, 'en');
+  const listed = reg.list();
+  const main = listed.find((a) => a.main)!;
+  const helper = listed.find((a) => a.id === 'a1')!;
+  eq(main.appearance?.color, DEFAULT_MAIN_COLOR, 'existing main agent is given the default color');
+  eq(main.appearance?.eyes, DEFAULT_EYES, 'existing main agent is given a neutral expression');
+  assert(!!helper.appearance?.color && helper.appearance?.color !== DEFAULT_MAIN_COLOR, 'existing helper gets a distinct default color');
+  eq(helper.appearance?.eyes, DEFAULT_EYES, 'existing helper gets a neutral expression');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  const savedMain = saved.agents.find((a: { id: string }) => a.id === 'main');
+  eq(savedMain.appearance, { color: DEFAULT_MAIN_COLOR, eyes: DEFAULT_EYES }, 'defaults are persisted without derived text tints');
+  const short = reg.create({ name: 'Short hex', appearance: { color: '#4a6', eyes: 'curious' } });
+  eq(short.appearance?.color, '#44AA66', '#RGB is expanded');
+  eq(short.appearance?.eyes, 'curious', 'curious eyes are accepted');
+  const kept = reg.update(short.id, { appearance: { eyes: 'sleepy' } });
+  eq(kept.appearance?.color, '#44AA66', 'updating only eyes keeps the color');
+  eq(kept.appearance?.eyes, 'sleepy', 'eyes can be updated on their own');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -77,8 +108,22 @@ eq(defaultAgentName(null), 'My first agent', 'fallback default name is English')
   } catch (e) {
     assert(e instanceof AgentError && e.code === 'name_required', 'empty name is rejected');
   }
-  const withLook = reg.create({ name: 'Look', appearance: { color: '#4A6696', eyes: 'calm' } });
-  eq(withLook.appearance, { color: '#4A6696', eyes: 'calm' }, 'optional appearance is stored as an extension point');
+  const withLook = reg.create({ name: 'Look', appearance: { color: '#4a6696', eyes: 'happy' } });
+  eq(withLook.appearance?.color, '#4A6696', 'color is normalized to #RRGGBB');
+  eq(withLook.appearance?.eyes, 'happy', 'eye expression is stored');
+  assert(withLook.appearance?.text?.light && withLook.appearance?.text?.dark, 'readable text tints are provided for both themes');
+  try {
+    reg.create({ name: 'Bad color', appearance: { color: 'red' } });
+    assert(false, 'invalid color should throw');
+  } catch (e) {
+    assert(e instanceof AgentError && e.code === 'bad_appearance', 'invalid color is rejected');
+  }
+  try {
+    reg.create({ name: 'Bad eyes', appearance: { eyes: 'calm' } });
+    assert(false, 'unknown eyes should throw');
+  } catch (e) {
+    assert(e instanceof AgentError && e.code === 'bad_appearance', 'unknown eye expression is rejected');
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

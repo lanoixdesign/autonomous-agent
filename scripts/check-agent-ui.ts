@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { knownToolNames } from '../src/tools.ts';
+import { AGENT_EYES as EYES, AGENT_PALETTE as PALETTE } from '../src/agent-appearance.ts';
 
 let failed = 0;
 function assert(cond: unknown, msg: string): void {
@@ -19,6 +20,9 @@ const needed = [
   'agent.main', 'agent.more', 'agent.less', 'agent.form.new', 'agent.form.edit', 'agent.form.help',
   'agent.form.name', 'agent.form.role', 'agent.form.tools', 'agent.form.toolsAll', 'agent.form.create',
   'agent.edit', 'agent.delete', 'agent.deleteConfirm', 'agent.tools.web', 'agent.tools.filesRead',
+  'agent.form.look', 'agent.form.lookHelp', 'agent.form.color', 'agent.form.customColor',
+  'agent.form.eyes', 'agent.form.preview', 'agent.form.swatch',
+  'agent.eyes.neutral', 'agent.eyes.happy', 'agent.eyes.focused', 'agent.eyes.curious', 'agent.eyes.sleepy',
 ];
 for (const k of needed) {
   assert(typeof en[k] === 'string' && en[k].length > 0, `missing EN ${k}`);
@@ -48,6 +52,33 @@ if (groupBlock) {
 const tools = knownToolNames();
 const missing = tools.filter((n) => !page.includes(`"${n}"`));
 assert(missing.length === 0, `tool groups should mention every catalog tool, missing: ${missing.join(', ')}`);
+
+assert(fr['agent.form.lookHelp'].includes('Choisis') && fr['agent.form.lookHelp'].includes('Tu pourras'), 'FR look help uses tutoiement');
+assert(fr['agent.eyes.neutral'] === 'Neutre' && fr['agent.eyes.happy'] === 'Joyeux', 'FR eye labels');
+assert(en['agent.form.look'] === 'Look' && en['agent.eyes.sleepy'] === 'Sleepy', 'EN look labels');
+
+for (const id of ['aglook', 'agswatches', 'agcolor', 'ageyes', 'agpreview', 'agpreviewFace', 'thinkface']) {
+  assert(page.includes(`id="${id}"`), `missing UI id ${id}`);
+}
+assert(page.includes('prefers-reduced-motion'), 'icon animation respects reduced motion');
+assert(page.includes('appearance:{color:formLook.color,eyes:formLook.eyes}') || page.includes('appearance: {color:formLook.color, eyes:formLook.eyes}'), 'form saves appearance');
+assert(page.includes('function agentFaceSVG') && page.includes('function setTitleBar'), 'icon helpers exist');
+assert(page.includes('row agentmsg') || page.includes('row agentmsg d'), 'chat replies get the agent color class');
+assert(page.includes('--ag-text-dark') && page.includes('--ag-text-light'), 'reply text has theme-aware colors');
+assert(page.includes('agface.active') && page.includes('paintFace(face, lookOf(ag), true)'), 'icon animates next to the spinner');
+
+const pal = page.match(/const AGENT_PALETTE=(\[[\s\S]*?\])/);
+assert(!!pal, 'AGENT_PALETTE is in the chat page');
+if (pal) {
+  const listed = [...pal[1].matchAll(/"#([0-9A-Fa-f]{6})"/g)].map((m) => `#${m[1]}`);
+  assert(listed.join() === PALETTE.join(','), `UI palette matches TS (${listed.join(',')})`);
+  assert(listed.length === 8, 'palette has 8 swatches');
+}
+assert(page.includes('t("agent.eyes."+id)') || page.includes('t("agent.eyes." + id)'), 'eye buttons use i18n labels');
+for (const eye of EYES) {
+  assert(page.includes(`"${eye}"`), `eye preset ${eye} is in the UI list`);
+  assert(typeof en[`agent.eyes.${eye}`] === 'string' && typeof fr[`agent.eyes.${eye}`] === 'string', `i18n for ${eye}`);
+}
 
 if (failed) {
   console.error(`${failed} check(s) failed`);
