@@ -27,7 +27,7 @@ no install, no commands, no file to edit. Download the file for your computer fr
 **Windows (SmartScreen)**
 1. Double-click `AutonomousAgent-windows-x64.exe`.
 2. A blue **"Windows protected your PC"** window appears: click **More info**, then **Run anyway**.
-3. The app opens in your browser. There is no console window (logs go to `AutonomousAgent\data\app.log`).
+3. A short setup may run (current-user install). Then the app opens **in its own window**. There is no console and nothing to type in a browser. Logs go to `AutonomousAgent\data\app.log`.
 
 **macOS (Gatekeeper)**
 1. Unzip the file and move `AutonomousAgent.app` to **Applications**.
@@ -35,13 +35,12 @@ no install, no commands, no file to edit. Download the file for your computer fr
 3. If macOS only offers "Move to Trash" / "Done": open **System Settings → Privacy & Security**, scroll
    down to the Security section and click **Open Anyway** next to "AutonomousAgent", then confirm
    (password or Touch ID).
-4. The app opens in your browser and runs in the background (no window to keep open).
+4. The app opens **in its own window**. Closing the window quits the app. Logs go to `~/AutonomousAgent/data/app.log`.
 
 #### Updating to a new version
 
-From 0.9.13 on, the new version closes the old one by itself (the old copy keeps running in the background
-after you close the browser tab). If a new version does not start:
-1. In the old version's page, click **⏻ Quit** (or restart the computer).
+From 0.9.13 on, the new version closes the old one by itself. If a new version does not start:
+1. In the old window, click **⏻ Quit**, or just close the window (or restart the computer).
 2. **Mac:** delete the old `AutonomousAgent.app` (and any `AutonomousAgent 2.app`, `AutonomousAgent 3.app`… in
    Downloads), put the new one in **Applications**, then **right-click → Open** once more: for macOS every new
    download is a new unsigned app (macOS 15: System Settings → Privacy & Security → **Open Anyway**).
@@ -85,7 +84,7 @@ no spaces on recent Windows; compare the characters, not the case). If it differ
 download it again from the Releases page.
 </details>
 
-**First run: a 3-step wizard in the browser.** ① pick your language (English / Français) → ② click
+**First run: a 3-step wizard in the app window.** ① pick your language (English / Français) → ② click
 **🎈 Try without a key** (demo answers, nothing to set up) *or* connect a real AI: pick a service (**Groq** is
 recommended and free), follow the **step-by-step guide** ("Open Groq in a new tab", sign in, create a key,
 copy it), paste the key (the service is **recognised from the key** itself), **Test the key**, then **Save and
@@ -150,8 +149,12 @@ a phone signed in remotely sees a 🔒 notice (see
 agent's file tools can touch; "My files" and chat attachments go there), `data/` (settings, keys, memory,
 audit log, conversations), and the optional `.env` / `permissions.yaml` / `providers.yaml` for advanced users.
 
-**Stop:** click **Quit** (chat sidebar, or Settings → App). Double-clicking the app again while it runs just
-reopens the browser tab. **Language:** first-run choice, Settings → General, or the EN | FR switch.
+**Stop:** close the window, or click **Quit** (chat sidebar, or Settings → App). Double-clicking the app
+again while it runs brings the existing window to the front. **Language:** first-run choice, Settings →
+General, or the EN | FR switch.
+
+The window talks to a local server on `127.0.0.1` only. To reach it from another device (see
+[Use from your phone](phone.md)), start with `AGENT_BIND=0.0.0.0`.
 
 | Live helpers graph (day) | Dashboard (night) |
 |---|---|
@@ -186,8 +189,9 @@ correspondant à ton ordinateur sur la
 1. Double-clique sur `AutonomousAgent-windows-x64.exe`.
 2. Une fenêtre bleue **« Windows a protégé ton ordinateur »** apparaît : clique sur
    **Informations complémentaires**, puis sur **Exécuter quand même**.
-3. L'application s'ouvre dans ton navigateur. Pas de fenêtre de console (le journal va dans
-   `AutonomousAgent\data\app.log`).
+3. Une courte installation peut se lancer (pour ton compte utilisateur). Puis l'appli s'ouvre **dans
+   sa propre fenêtre**. Pas de console, rien à taper dans un navigateur. Le journal va dans
+   `AutonomousAgent\data\app.log`.
 
 **macOS (Gatekeeper)**
 1. Décompresse le fichier et déplace `AutonomousAgent.app` dans **Applications**.
@@ -196,13 +200,13 @@ correspondant à ton ordinateur sur la
 3. Si macOS ne propose que « Placer dans la corbeille » / « OK » : ouvre **Réglages Système →
    Confidentialité et sécurité**, descends jusqu'à la partie Sécurité et clique sur **Ouvrir quand même**
    à côté de « AutonomousAgent », puis confirme (mot de passe ou Touch ID).
-4. L'application s'ouvre dans ton navigateur et tourne en arrière-plan (aucune fenêtre à garder ouverte).
+4. L'appli s'ouvre **dans sa propre fenêtre**. Fermer la fenêtre quitte l'appli. Le journal va dans
+   `~/AutonomousAgent/data/app.log`.
 
 #### Passer à une nouvelle version
 
-Depuis la 0.9.13, la nouvelle version ferme l'ancienne toute seule (l'ancienne copie continue de tourner en
-arrière-plan quand tu fermes l'onglet du navigateur). Si une nouvelle version ne se lance pas :
-1. Dans la page de l'ancienne version, clique sur **⏻ Quitter** (ou redémarre l'ordinateur).
+Depuis la 0.9.13, la nouvelle version ferme l'ancienne toute seule. Si une nouvelle version ne se lance pas :
+1. Dans l'ancienne fenêtre, clique sur **⏻ Quitter**, ou ferme simplement la fenêtre (ou redémarre l'ordinateur).
 2. **Mac :** supprime l'ancien `AutonomousAgent.app` (et les `AutonomousAgent 2.app`, `AutonomousAgent 3.app`…
    dans Téléchargements), mets le nouveau dans **Applications**, puis **clic droit → Ouvrir** encore une fois :
    pour macOS, chaque nouveau téléchargement est une nouvelle appli non signée (macOS 15 : Réglages Système →
@@ -247,7 +251,7 @@ majuscules/minuscules). Si elle diffère, n'ouvre pas le fichier : télécharge-
 des versions.
 </details>
 
-**Premier lancement : un assistant en 3 étapes dans le navigateur.** ① choisis la langue (English /
+**Premier lancement : un assistant en 3 étapes dans la fenêtre de l'appli.** ① choisis la langue (English /
 Français) → ② clique sur **🎈 Essayer sans clé** (réponses de démonstration, rien à régler) *ou* connecte
 une vraie IA : choisis un service (**Groq** est recommandé et gratuit), suis le **guide pas à pas**
 (« Ouvrir Groq dans un nouvel onglet », connexion, création d'une clé, copie), colle la clé (le service est
@@ -316,9 +320,12 @@ que les outils de fichiers de l'agent peuvent toucher ; « Mes fichiers » et le
 `data/` (réglages, clés, mémoire, journal d'audit, conversations), et les fichiers facultatifs `.env` /
 `permissions.yaml` / `providers.yaml` pour les utilisateurs avancés.
 
-**Arrêter :** clique sur **Quitter** (barre latérale du chat, ou Réglages → Application). Un nouveau
-double-clic pendant que l'app tourne rouvre simplement l'onglet du navigateur. **Langue :** choix du
-premier lancement, Réglages → Général, ou le sélecteur EN | FR.
+**Arrêter :** ferme la fenêtre, ou clique sur **Quitter** (barre latérale du chat, ou Réglages → Application).
+Un nouveau double-clic pendant que l'appli tourne ramène la fenêtre déjà ouverte au premier plan.
+**Langue :** choix du premier lancement, Réglages → Général, ou le sélecteur EN | FR.
+
+La fenêtre parle uniquement à un serveur local sur `127.0.0.1`. Pour y accéder depuis un autre appareil
+(voir [Utiliser depuis ton téléphone](phone.md#francais)), lance l'appli avec `AGENT_BIND=0.0.0.0`.
 
 | Graphe des assistants en direct (jour) | Tableau de bord (nuit) |
 |---|---|

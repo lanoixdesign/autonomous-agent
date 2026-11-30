@@ -11,3 +11,7 @@ providers.yaml
 keys.yaml
 usage.json
 harness.sqlite3*
+node_modules/
+src-tauri/target/
+src-tauri/binaries/
+src-tauri/gen/

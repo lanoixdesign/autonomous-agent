@@ -25,8 +25,9 @@ No Python, no install, no command line. All versions: [Releases](https://github.
 
 ### Get started in 3 steps
 
-1. **Download** the file for your computer above and open it. The app is not signed yet: on a Mac,
-   right-click the app → **Open** → **Open**; on Windows, **More info** → **Run anyway**
+1. **Download** the file for your computer above and open it. The app opens **in its own window**
+   (no browser, no command to type). The app is not signed yet: on a Mac, right-click the app → **Open**
+   → **Open**; on Windows, **More info** → **Run anyway**
    ([details](docs/getting-started.md#opening-the-unsigned-app)).
 2. **Add a free Groq key**: create one at [console.groq.com/keys](https://console.groq.com/keys) (free, no card),
    then paste it in the welcome screen (or ⚙ Settings → Keys). No key? Click **Try without a key**.
@@ -67,7 +68,8 @@ Pas de Python, rien à installer, aucune ligne de commande. Toutes les versions 
 
 ### Démarrer en 3 étapes
 
-1. **Télécharge** le fichier pour ton ordinateur ci-dessus et ouvre-le. L'application n'est pas encore signée :
+1. **Télécharge** le fichier pour ton ordinateur ci-dessus et ouvre-le. L'appli s'ouvre **dans sa propre
+   fenêtre** (pas de navigateur, aucune commande à taper). L'application n'est pas encore signée :
    sur Mac, clic droit sur l'application → **Ouvrir** → **Ouvrir** ; sur Windows, **Informations
    complémentaires** → **Exécuter quand même** ([détails](docs/getting-started.md#ouvrir-lapplication-non-signée)).
 2. **Ajoute une clé Groq gratuite** : crée-la sur [console.groq.com/keys](https://console.groq.com/keys)

@@ -1384,7 +1384,9 @@ export function buildApp() {
 
 const envPort = Number(process.env.APP_PORT) || (process.env.PORT && process.env.PORT !== '8080' ? Number(process.env.PORT) : 3000);
 const port = Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
+const bindAll = process.env.AGENT_BIND === '0.0.0.0' || process.env.AGENT_BIND === 'all';
+const bindHost = bindAll ? '0.0.0.0' : '127.0.0.1';
 const app = buildApp();
-app.listen(port, '0.0.0.0', () => {
-  console.log(`Autonomous Agent running at http://0.0.0.0:${port}`);
+app.listen(port, bindHost, () => {
+  console.log(`Autonomous Agent running at http://${bindHost}:${port}`);
 });
