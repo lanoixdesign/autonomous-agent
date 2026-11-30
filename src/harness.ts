@@ -18,7 +18,15 @@ import {
 } from './llm.js';
 import { Permissions } from './permissions.js';
 import { MASK as MASK_TEXT, redact, shortValue } from './redact.js';
-import { AgentRegistry, MAIN_AGENT_ID, type AgentRecord } from './agent-registry.js';
+import { AgentError, AgentRegistry, MAIN_AGENT_ID, type AgentRecord } from './agent-registry.js';
+import {
+  ASK_AGENT_MAX_DEPTH,
+  CREATE_AGENT_TIMEOUT_SEC,
+  canAskAgent,
+  findAgentByRef,
+  publicProposal,
+  type AgentProposal,
+} from './agent-calls.js';
 import {
   FileMemory,
   FileSkillLibrary,
@@ -28,6 +36,7 @@ import {
   deriveConversationTitle,
   parseSkillFile,
   toolsForAllowlist,
+  ToolError,
 } from './tools.js';
 import type { AgentNodeInfo, IDCConfigData, TaskEvent, UsageCounters } from './types.js';
 import { detectLang, hasEnKey, normalizeLang, t } from './ui/render.js';
@@ -984,6 +993,8 @@ export class Harness {
   denyPaths: string[];
   memory: FileMemory;
   agentRegistry: AgentRegistry;
+  private createProposal: AgentProposal | null = null;
+  private createWaiters: Array<() => void> = [];
   skills: FileSkillLibrary;
   todos: TodoStore;
   bricks: BrickLibrary;
@@ -1386,6 +1397,7 @@ export class Harness {
               maxOutput: 6000,
               shellTimeout: 30,
               memory: this.memory,
+              privateMemory: new FileMemory(this.agentRegistry.memoryDir(profile.id)),
               skills: this.skills,
               todos: this.todos,
               bricks: this.bricks,
@@ -1406,6 +1418,7 @@ export class Harness {
             agent.messages = [agent.messages[0], ...task.history.slice(1).filter((m) => m && typeof m === 'object')];
           }
           task.agent = agent;
+          this.installPersonaTools(agent, profile, task, [profile.id]);
         } else {
           task.agent.llm = this.createBackend();
           task.agent.signal = task.abortCtrl.signal;
@@ -1447,6 +1460,16 @@ export class Harness {
         convTitle: task.title,
         turn: task.turns,
       });
+      try {
+        const owner = this.agentRegistry.get(task.ownerId) || this.agentRegistry.main();
+        new FileMemory(this.agentRegistry.memoryDir(owner.id)).write(summary, 'turn', tags, {
+          convId: task.id,
+          convTitle: task.title,
+          turn: task.turns,
+        });
+      } catch {
+        // private notes are best-effort
+      }
       if (entry.id && !this.control.demo() && userText.length + aiText.length > 90) {
         void this.refineTurnMemoryAsync(entry.id, task, userText, aiText, task.turns === 1);
       }
@@ -1546,6 +1569,197 @@ export class Harness {
       }
     }
     return { id: removed, reassignTo, moved };
+  }
+
+  pendingAgentCreate(): ReturnType<typeof publicProposal> {
+    return publicProposal(this.createProposal);
+  }
+
+  private resolveCreateWaiters(): void {
+    const list = this.createWaiters.splice(0, this.createWaiters.length);
+    for (const w of list) w();
+  }
+
+  async requestAgentCreate(
+    taskId: string,
+    input: { name: string; role?: string; tools?: unknown },
+    signal?: AbortSignal
+  ): Promise<AgentProposal> {
+    if (this.createProposal?.status === 'pending') {
+      throw new ToolError('A new agent is already waiting for confirmation in the app.');
+    }
+    const preview = this.agentRegistry.preview(input);
+    const proposal: AgentProposal = {
+      id: 'p' + crypto.randomBytes(5).toString('hex'),
+      taskId,
+      name: preview.name,
+      role: preview.role,
+      tools: preview.tools,
+      created: new Date().toISOString(),
+      status: 'pending',
+    };
+    this.createProposal = proposal;
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const timer = setTimeout(finish, CREATE_AGENT_TIMEOUT_SEC * 1000);
+      const onAbort = () => finish();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      this.createWaiters.push(finish);
+    });
+    if (this.createProposal && this.createProposal.id === proposal.id && this.createProposal.status === 'pending') {
+      this.createProposal.status = signal?.aborted ? 'cancelled' : 'expired';
+      this.createProposal.decided = new Date().toISOString();
+    }
+    return this.createProposal && this.createProposal.id === proposal.id ? this.createProposal : proposal;
+  }
+
+  confirmAgentCreate(id: string, input: { name?: string; role?: string; tools?: unknown }): AgentRecord {
+    const p = this.createProposal;
+    if (!p || p.id !== String(id || '').trim()) throw new AgentError(404, 'unknown_proposal', 'unknown proposal');
+    if (p.status !== 'pending') throw new AgentError(400, 'proposal_closed', 'this proposal is no longer pending');
+    const rec = this.agentRegistry.create({
+      name: input.name !== undefined ? String(input.name) : p.name,
+      role: input.role !== undefined ? String(input.role) : p.role,
+      tools: input.tools !== undefined ? input.tools : p.tools,
+    });
+    p.status = 'approved';
+    p.decided = new Date().toISOString();
+    p.accepted = { id: rec.id, name: rec.name, role: rec.role, tools: rec.tools };
+    this.resolveCreateWaiters();
+    return rec;
+  }
+
+  denyAgentCreate(id: string): void {
+    const p = this.createProposal;
+    if (!p || p.id !== String(id || '').trim()) throw new AgentError(404, 'unknown_proposal', 'unknown proposal');
+    if (p.status !== 'pending') throw new AgentError(400, 'proposal_closed', 'this proposal is no longer pending');
+    p.status = 'denied';
+    p.decided = new Date().toISOString();
+    this.resolveCreateWaiters();
+  }
+
+  private installPersonaTools(agent: Agent, profile: AgentRecord, task: Task, chain: string[]): void {
+    const self = this;
+    agent.tools.set('ask_agent', {
+      name: 'ask_agent',
+      description: 'Ask another named agent a question and get their answer. Use their name or id.',
+      category: 'delegate',
+      parameters: {
+        type: 'object',
+        properties: {
+          agent: { type: 'string', description: 'name or id of the agent to ask' },
+          question: { type: 'string', description: 'the question or request' },
+        },
+        required: ['agent', 'question'],
+      },
+      execute: (_ctx, a) => self.runAskAgent(profile.id, String(a.agent || ''), String(a.question || ''), chain, task),
+    });
+    if (profile.main && chain.length <= 1) {
+      agent.tools.set('create_agent', {
+        name: 'create_agent',
+        description: 'Propose a new named agent. The user must confirm a form in the app before it is created.',
+        category: 'delegate',
+        parameters: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'short name, e.g. Researcher' },
+            role: { type: 'string', description: 'what this agent does, in everyday words' },
+            tools: { type: 'array', items: { type: 'string' }, description: 'optional list of tool names; omit for all tools' },
+          },
+          required: ['name', 'role'],
+        },
+        execute: async (_ctx, a) => {
+          const proposal = await self.requestAgentCreate(
+            task.id,
+            { name: String(a.name || ''), role: String(a.role || ''), tools: a.tools },
+            task.abortCtrl.signal
+          );
+          if (proposal.status !== 'approved' || !proposal.accepted) {
+            return proposal.status === 'denied'
+              ? 'The user declined to create this agent.'
+              : 'The user did not confirm the new agent in time.';
+          }
+          const acc = proposal.accepted;
+          return `The user created the agent "${acc.name}" (id: ${acc.id}). Role: ${acc.role || '(general)'}.`;
+        },
+      });
+    }
+    agent.refreshSystem();
+  }
+
+  private async runAskAgent(fromId: string, ref: string, question: string, chain: string[], task: Task): Promise<string> {
+    const q = String(question || '').trim();
+    if (!q) throw new ToolError('a question is required');
+    const target = findAgentByRef(this.agentRegistry.list(), ref);
+    if (!target) throw new ToolError(`I cannot find an agent called "${ref}".`);
+    const decision = canAskAgent(chain, fromId, target.id);
+    if (!decision.ok) {
+      if (decision.reason === 'cycle') throw new ToolError('This would call an agent that is already in the conversation (loop).');
+      if (decision.reason === 'self') throw new ToolError('An agent cannot ask itself.');
+      if (decision.reason === 'depth') throw new ToolError(`Too many agents already involved (max ${ASK_AGENT_MAX_DEPTH} hops).`);
+      throw new ToolError('Cannot ask that agent.');
+    }
+    const tools = toolsForAllowlist(target.tools);
+    const child = new Agent({
+      llm: this.createBackend(),
+      tools,
+      permissions: this.perms,
+      auditRecord: (entry) => this.audit(task, entry),
+      ctx: {
+        workspace: this.workspace,
+        denyPaths: this.denyPaths,
+        pathDeny: this.perms.pathDeny,
+        writePrefix: task.dev ? `projects/${task.dev}/` : null,
+        taskId: task.id,
+        convTitle: task.title,
+        convDir: null,
+        sandboxOn: () => this.sandboxOn(),
+        maxOutput: 6000,
+        shellTimeout: 30,
+        memory: this.memory,
+        privateMemory: new FileMemory(this.agentRegistry.memoryDir(target.id)),
+        skills: this.skills,
+        todos: this.todos,
+        bricks: this.bricks,
+        community: this.community,
+        connectors: this.connectors,
+        control: this.control,
+      },
+      confirm: async (ag, tool, category, args, reason) => {
+        if (task.abortCtrl.signal.aborted) return false;
+        const rule = this.matchRule(task.id, tool, category);
+        if (rule) {
+          this.ruleUsed(rule, task, ag, tool, category);
+          return true;
+        }
+        return this.approvals.request(task.id, ag, tool, category, args, reason, task.abortCtrl.signal, (ap) => {
+          task.addEvent('approval', { agent: ap.agent, approval: ap.id, tool: ap.tool, status: ap.status });
+        });
+      },
+      onEvent: (kind, data) => {
+        if (kind === 'assistant' && data.content) {
+          task.addEvent('message', { agent: target.id, content: data.content, final: data.final });
+        }
+      },
+      swarm: { max_depth: 2, max_children: 5, max_parallel: this.control.parallelLimit('text') },
+      depth: 0,
+      agentId: target.id,
+      signal: task.abortCtrl.signal,
+      budget: { max_steps: 8, max_tool_calls: 16 },
+    });
+    child.personaName = target.name;
+    child.personaRole = target.role;
+    this.installPersonaTools(child, target, task, [...chain, target.id]);
+    this.audit(task, { event: 'ask_agent', agent: fromId, child: target.id, task: q.slice(0, 300) });
+    const res = await child.run(q);
+    return res.answer || '(no answer)';
   }
 
   private migrateConversationOwners(): void {

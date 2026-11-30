@@ -646,7 +646,7 @@ export function buildApp() {
 
   // Tasks & Chat
   app.get('/agents', (_req, res) => {
-    res.json({ agents: h.listAgents(), tools: catalogTools() });
+    res.json({ agents: h.listAgents(), tools: catalogTools(), pending_create: h.pendingAgentCreate() });
   });
 
   app.post('/agents', requireCsrf, (req, res) => {
@@ -671,6 +671,26 @@ export function buildApp() {
   app.post('/agents/:id/delete', requireCsrf, (req, res) => {
     try {
       res.json({ ok: true, ...h.deleteAgent(String(req.params.id)) });
+    } catch (e: any) {
+      if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
+      else res.status(400).json({ error: e.message });
+    }
+  });
+
+  app.post('/agents/proposals/:id/confirm', requireCsrf, (req, res) => {
+    try {
+      const rec = h.confirmAgentCreate(String(req.params.id), req.body || {});
+      res.status(201).json(rec);
+    } catch (e: any) {
+      if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
+      else res.status(400).json({ error: e.message });
+    }
+  });
+
+  app.post('/agents/proposals/:id/deny', requireCsrf, (req, res) => {
+    try {
+      h.denyAgentCreate(String(req.params.id));
+      res.json({ ok: true });
     } catch (e: any) {
       if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
       else res.status(400).json({ error: e.message });

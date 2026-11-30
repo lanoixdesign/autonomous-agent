@@ -296,6 +296,7 @@ export class Agent {
   systemPrompt(): string {
     const idx = this.ctx.skills.index();
     const mem = this.ctx.memory.context();
+    const privateMem = this.ctx.privateMemory?.context?.() || '';
     const todos = this.ctx.todos?.pendingContext() || '';
     const bricks = this.ctx.bricks?.index() || '';
     let swarmText = '';
@@ -304,6 +305,12 @@ export class Agent {
     }
     if (this.tools.has('handoff')) {
       swarmText += '\n- You can hand the whole task over to another specialist with handoff: they receive your context and answer the user; you stop.';
+    }
+    if (this.tools.has('ask_agent')) {
+      swarmText += '\n- You can consult another named agent with ask_agent (name or id). They have their own role and notes. Do not start a loop (A asks B who asks A).';
+    }
+    if (this.tools.has('create_agent')) {
+      swarmText += '\n- If the user asks you to create a new agent, call create_agent with a short name, a job/role in everyday words, and optional tools. The user must confirm a form; only treat it as created when the tool returns success.';
     }
     const persona =
       this.personaName || this.personaRole
@@ -317,6 +324,7 @@ export class Agent {
       (bricks ? `\n\nInstalled UI bricks (brick_list / brick_create):\n${bricks}` : '') +
       (todos ? `\n\nPending requests in todo.md (todo_read / todo_update):\n${todos}` : '') +
       (mem ? `\n\nShared brain (timestamped memory across all conversations, #id "title"):\n${mem}` : '') +
+      (privateMem ? `\n\nYour private notes (only you see these):\n${privateMem}` : '') +
       (this.idc ? IDC.systemRules(this.idc) : '') +
       (this.ctx.sandboxOn() ? '\n- Shell sandbox is ON: only safe read/test commands inside the workspace, no pipes/network.' : '') +
       (this.extraRules ? `\n\n${this.extraRules}` : '') +
