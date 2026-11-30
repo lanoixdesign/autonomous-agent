@@ -1,6 +1,6 @@
 {
   "productName": "AutonomousAgent",
-  "version": "0.9.22",
+  "version": "0.11.0",
   "identifier": "design.lanoix.autonomous-agent",
   "build": {
     "frontendDist": "ui"
