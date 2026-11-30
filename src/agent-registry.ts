@@ -3,7 +3,26 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  appearanceText,
+  defaultAppearance,
+  defaultColorFor,
+  DEFAULT_EYES,
+  normalizeColor,
+  normalizeEyes,
+} from './agent-appearance.js';
 import { FileMemory, knownToolNames } from './tools.js';
+
+export {
+  AGENT_EYES,
+  AGENT_PALETTE,
+  DEFAULT_EYES,
+  DEFAULT_MAIN_COLOR,
+  defaultAppearance,
+  defaultColorFor,
+  normalizeColor,
+  normalizeEyes,
+} from './agent-appearance.js';
 
 export const MAIN_AGENT_ID = 'main';
 export const AGENTS_FILE = 'agents.json';
@@ -11,9 +30,10 @@ export const MAX_AGENT_NAME = 80;
 export const MAX_AGENT_ROLE = 500;
 
 export type AgentAppearance = {
-  /** Reserved for a later UI (color + eye expression). Unused for now. */
   color?: string;
   eyes?: string;
+  /** Derived at read time: body text tints that stay readable on the chat panel. */
+  text?: { light: string | null; dark: string | null };
 };
 
 export type AgentRecord = {
@@ -50,14 +70,31 @@ export function normalizeAppearance(raw: unknown): AgentAppearance | undefined {
   const src = raw as Record<string, any>;
   const out: AgentAppearance = {};
   if (src.color != null && src.color !== '') {
-    const color = String(src.color).trim().slice(0, 32);
-    if (color) out.color = color;
+    const color = normalizeColor(src.color);
+    if (!color) throw new AgentError(400, 'bad_appearance', 'color must be a hex value like #4A6696');
+    out.color = color;
   }
   if (src.eyes != null && src.eyes !== '') {
-    const eyes = String(src.eyes).trim().slice(0, 32);
-    if (eyes) out.eyes = eyes;
+    const eyes = normalizeEyes(src.eyes);
+    if (!eyes) throw new AgentError(400, 'bad_appearance', 'unknown eye expression');
+    out.eyes = eyes;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** Fill missing color / eyes, then attach readable text tints for both themes. */
+export function resolveAppearance(
+  rec: { id?: string; main?: boolean; appearance?: AgentAppearance },
+  input?: unknown,
+): AgentAppearance {
+  const incoming = input !== undefined ? normalizeAppearance(input) : undefined;
+  const color = normalizeColor(incoming?.color || rec.appearance?.color) || defaultColorFor(rec.id || '', rec.main);
+  const eyes = normalizeEyes(incoming?.eyes || rec.appearance?.eyes) || DEFAULT_EYES;
+  return { color, eyes, text: appearanceText(color) };
+}
+
+function storedAppearance(look: AgentAppearance): AgentAppearance {
+  return { color: look.color, eyes: look.eyes };
 }
 
 export function normalizeTools(raw: unknown, known?: Iterable<string>): string[] | null {
@@ -86,7 +123,7 @@ export function publicAgent(rec: AgentRecord): AgentRecord {
     main: rec.main,
     created: rec.created,
     updated: rec.updated,
-    ...(rec.appearance ? { appearance: { ...rec.appearance } } : {}),
+    appearance: resolveAppearance(rec),
   };
 }
 
@@ -202,12 +239,26 @@ export class AgentRegistry {
         main: true,
         created: ts,
         updated: ts,
+        appearance: storedAppearance(defaultAppearance({ id: MAIN_AGENT_ID, main: true })),
       };
       this.agents.set(main.id, main);
       this.persist();
     }
+    this.ensureAppearances();
     this.ensureMemory(main.id);
     return publicAgent(main);
+  }
+
+  private ensureAppearances(): void {
+    let changed = false;
+    for (const rec of this.agents.values()) {
+      const stored = storedAppearance(resolveAppearance(rec));
+      if (!rec.appearance || rec.appearance.color !== stored.color || rec.appearance.eyes !== stored.eyes) {
+        rec.appearance = stored;
+        changed = true;
+      }
+    }
+    if (changed) this.persist();
   }
 
   main(): AgentRecord {
@@ -246,13 +297,13 @@ export class AgentRegistry {
     const role = String(input.role || '').trim();
     if (role.length > MAX_AGENT_ROLE) throw new AgentError(400, 'role_long', `role must be at most ${MAX_AGENT_ROLE} characters`);
     const tools = normalizeTools(input.tools);
-    const appearance = normalizeAppearance(input.appearance);
+    const appearance = input.appearance !== undefined ? normalizeAppearance(input.appearance) : undefined;
     return { name, role, tools, ...(appearance ? { appearance } : {}) };
   }
 
   create(input: { name: string; role?: string; tools?: unknown; appearance?: unknown }, now = new Date()): AgentRecord {
     this.ensureMain();
-    const { name, role, tools, appearance } = this.preview(input);
+    const { name, role, tools } = this.preview(input);
     const ts = now.toISOString();
     let id = newId();
     while (this.agents.has(id) || id === MAIN_AGENT_ID) id = newId();
@@ -264,7 +315,7 @@ export class AgentRegistry {
       main: false,
       created: ts,
       updated: ts,
-      ...(appearance ? { appearance } : {}),
+      appearance: storedAppearance(resolveAppearance({ id, main: false }, input.appearance)),
     };
     this.agents.set(id, rec);
     this.ensureMemory(id);
@@ -289,9 +340,7 @@ export class AgentRegistry {
     }
     if (input.tools !== undefined) rec.tools = normalizeTools(input.tools);
     if (input.appearance !== undefined) {
-      const appearance = normalizeAppearance(input.appearance);
-      if (appearance) rec.appearance = appearance;
-      else delete rec.appearance;
+      rec.appearance = storedAppearance(resolveAppearance(rec, input.appearance));
     }
     rec.updated = now.toISOString();
     this.agents.set(rec.id, rec);
