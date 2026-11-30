@@ -4,7 +4,7 @@ import { maskSecret, redactText } from './redact.js';
 import { t } from './ui/render.js';
 import type { ChatMessage } from './types.js';
 
-export const USER_AGENT = 'autonomous-agent/0.11.0';
+export const USER_AGENT = 'autonomous-agent/0.11.1';
 
 export const PROVIDERS: Record<string, { base_url: string | null; key_env: string | null; model: string | null }> = {
   groq: { base_url: 'https://api.groq.com/openai/v1', key_env: 'GROQ_API_KEY', model: 'openai/gpt-oss-20b' },
