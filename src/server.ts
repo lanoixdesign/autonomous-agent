@@ -1373,9 +1373,40 @@ export function buildApp() {
       res.status(400).json({ error: 'Format de jeton Telegram invalide' });
       return;
     }
+    // Clearing the token leaves telegram:allowed and telegram:pending in place
+    // so a later token can reuse the same allowlist (token rotation).
     if (tok) control.secrets.set('telegram:token', tok);
     else control.secrets.delete('telegram:token');
     h.refreshTelegramBridge();
+    res.json({ ok: true, ...h.connectors.telegramStatus() });
+  });
+
+  app.post('/telegram/allow', requireCsrf, (_req, res) => {
+    if (!h.connectors.approveTelegramPending()) {
+      res.status(400).json({ error: 'Personne en attente' });
+      return;
+    }
+    res.json({ ok: true, ...h.connectors.telegramStatus() });
+  });
+
+  app.post('/telegram/deny', requireCsrf, (_req, res) => {
+    if (!h.connectors.rejectTelegramPending()) {
+      res.status(400).json({ error: 'Personne en attente' });
+      return;
+    }
+    res.json({ ok: true, ...h.connectors.telegramStatus() });
+  });
+
+  app.post('/telegram/revoke', requireCsrf, (req, res) => {
+    const id = String(req.body?.id || '').trim();
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant manquant' });
+      return;
+    }
+    if (!h.connectors.revokeTelegramAllowed(id)) {
+      res.status(404).json({ error: 'Utilisateur introuvable' });
+      return;
+    }
     res.json({ ok: true, ...h.connectors.telegramStatus() });
   });
 

@@ -5,6 +5,13 @@ import path from 'node:path';
 import { assertPublicHttpUrl, safeFetch } from './netguard.js';
 import { maskUi, redactText, scrubbedEnv } from './redact.js';
 import type { SecretStore } from './userconfig.js';
+import {
+  decideTelegramAccess,
+  parseAllowed,
+  parsePending,
+  personFromTelegram,
+  type TelegramPerson,
+} from './telegram-allowlist.js';
 
 export interface ApiConnectorRecord {
   id: string;
@@ -164,6 +171,7 @@ export class ConnectorManager {
   private tgOffset = 0;
   private tgRunning = false;
   private tgHandler: ((chatId: string, text: string, from: string) => Promise<string>) | null = null;
+  private tgNoticeAt = new Map<string, number>();
 
   constructor(stateDir: string, workspace: string, secrets: SecretStore) {
     this.filePath = path.join(stateDir, 'connectors.json');
@@ -647,11 +655,82 @@ export class ConnectorManager {
 
   // ---- Telegram Bot Bridge ----
 
-  telegramStatus(): { configured: boolean; running: boolean } {
+  // Clearing telegram:token does not delete telegram:allowed or telegram:pending,
+  // so rotating the bot token does not silently drop the owner's allowlist.
+  private loadAllowed(): TelegramPerson[] {
+    return parseAllowed(this.secrets.get('telegram:allowed'));
+  }
+
+  private saveAllowed(people: TelegramPerson[]): void {
+    this.secrets.set('telegram:allowed', JSON.stringify(people));
+  }
+
+  private loadPending(): TelegramPerson | null {
+    return parsePending(this.secrets.get('telegram:pending'));
+  }
+
+  private savePending(person: TelegramPerson | null): void {
+    if (!person) this.secrets.delete('telegram:pending');
+    else this.secrets.set('telegram:pending', JSON.stringify(person));
+  }
+
+  telegramStatus(): {
+    configured: boolean;
+    running: boolean;
+    allowed: TelegramPerson[];
+    pending: TelegramPerson | null;
+  } {
     return {
       configured: Boolean(this.secrets.get('telegram:token')),
       running: this.tgRunning,
+      allowed: this.loadAllowed(),
+      pending: this.loadPending(),
     };
+  }
+
+  approveTelegramPending(): boolean {
+    const pending = this.loadPending();
+    if (!pending) return false;
+    const allowed = this.loadAllowed();
+    if (!allowed.some((p) => p.id === pending.id)) allowed.push(pending);
+    this.saveAllowed(allowed);
+    this.savePending(null);
+    this.tgNoticeAt.delete(pending.id);
+    return true;
+  }
+
+  rejectTelegramPending(): boolean {
+    const pending = this.loadPending();
+    if (!pending) return false;
+    this.savePending(null);
+    this.tgNoticeAt.delete(pending.id);
+    return true;
+  }
+
+  revokeTelegramAllowed(id: string): boolean {
+    const tid = String(id || '').trim();
+    if (!tid) return false;
+    const allowed = this.loadAllowed();
+    const next = allowed.filter((p) => p.id !== tid);
+    if (next.length === allowed.length) return false;
+    this.saveAllowed(next);
+    return true;
+  }
+
+  private gateTelegram(person: TelegramPerson | null) {
+    if (!person) return { action: 'deny' as const, reply: null as string | null };
+    const allowed = this.loadAllowed();
+    const pending = this.loadPending();
+    const decision = decideTelegramAccess({
+      fromId: person.id,
+      allowedIds: allowed.map((p) => p.id),
+      pendingId: pending?.id ?? null,
+      now: Date.now(),
+      lastNoticeAt: this.tgNoticeAt.get(person.id) ?? null,
+    });
+    if (decision.action === 'wait' && decision.setPending) this.savePending(person);
+    if (decision.action !== 'allow' && decision.reply) this.tgNoticeAt.set(person.id, Date.now());
+    return decision;
   }
 
   async sendTelegramMessage(chatId: string, text: string): Promise<Record<string, any>> {
@@ -707,9 +786,14 @@ export class ConnectorManager {
               const chatId = msg?.chat?.id !== undefined ? String(msg.chat.id) : '';
               const from = String(msg?.from?.username || msg?.from?.first_name || 'user');
               if (text && chatId && this.tgHandler) {
-                void this.tgHandler(chatId, text, from)
-                  .then((ans) => this.sendTelegramMessage(chatId, ans || 'OK'))
-                  .catch(() => {});
+                const decision = this.gateTelegram(personFromTelegram(msg));
+                if (decision.action === 'allow') {
+                  void this.tgHandler(chatId, text, from)
+                    .then((ans) => this.sendTelegramMessage(chatId, ans || 'OK'))
+                    .catch(() => {});
+                } else if (decision.reply) {
+                  void this.sendTelegramMessage(chatId, decision.reply).catch(() => {});
+                }
               }
             }
           }
