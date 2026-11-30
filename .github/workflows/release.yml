@@ -17,13 +17,19 @@ jobs:
         include:
           - os: windows-latest
             name: windows-x64
-            target: bun-windows-x64
-          - os: macos-latest
+            bun_target: bun-windows-x64
+            rust_triple: x86_64-pc-windows-msvc
+            bundles: nsis
+          - os: macos-14
             name: macos-arm64
-            target: bun-darwin-arm64
+            bun_target: bun-darwin-arm64
+            rust_triple: aarch64-apple-darwin
+            bundles: app
           - os: macos-15-intel
             name: macos-intel
-            target: bun-darwin-x64
+            bun_target: bun-darwin-x64
+            rust_triple: x86_64-apple-darwin
+            bundles: app
     defaults:
       run:
         shell: bash
@@ -34,31 +40,36 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: stable
       - run: bun install --frozen-lockfile
-      - name: Build
+      - name: Compile the Bun server sidecar
         run: |
-          mkdir -p dist out
-          if [ "${{ matrix.name }}" = "windows-x64" ]; then
-            bun build --compile --target="${{ matrix.target }}" src/server.ts --outfile dist/AutonomousAgent.exe
-          else
-            bun build --compile --target="${{ matrix.target }}" src/server.ts --outfile dist/AutonomousAgent
-          fi
-      - name: Smoke test (start, /health, /)
+          mkdir -p src-tauri/binaries dist
+          ext=""
+          if [ "${{ matrix.name }}" = "windows-x64" ]; then ext=".exe"; fi
+          bun build --compile --target="${{ matrix.bun_target }}" src/server.ts \
+            --outfile "src-tauri/binaries/agent-server-${{ matrix.rust_triple }}${ext}"
+          ls -l src-tauri/binaries
+      - name: Smoke test the sidecar (start, /health, /)
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            bash packaging/smoke.sh dist/AutonomousAgent.exe
-          else
-            bash packaging/smoke.sh dist/AutonomousAgent
-          fi
+          ext=""
+          if [ "${{ matrix.name }}" = "windows-x64" ]; then ext=".exe"; fi
+          bash packaging/smoke.sh "src-tauri/binaries/agent-server-${{ matrix.rust_triple }}${ext}"
+      - name: Build the desktop window (Tauri)
+        run: bunx --bun @tauri-apps/cli@2 build --bundles "${{ matrix.bundles }}"
       - name: Package
         run: |
           mkdir -p out
-          APP_VERSION="${GITHUB_REF_NAME#v}"
-          case "$APP_VERSION" in [0-9]*) ;; *) APP_VERSION="$(bun -e 'console.log(JSON.parse(await Bun.file("package.json").text()).version)')" ;; esac
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp dist/AutonomousAgent.exe "out/AutonomousAgent-${{ matrix.name }}.exe"
+          if [ "${{ matrix.name }}" = "windows-x64" ]; then
+            exe="$(find src-tauri/target -path '*bundle/nsis/*' -name '*.exe' | head -n 1)"
+            if [ -z "$exe" ]; then echo "NSIS exe not found"; find src-tauri/target -name '*.exe' | head; exit 1; fi
+            cp "$exe" "out/AutonomousAgent-windows-x64.exe"
           else
-            bash packaging/macos-app.sh dist/AutonomousAgent "$APP_VERSION" "out/AutonomousAgent-${{ matrix.name }}.zip"
+            app="$(find src-tauri/target -type d -name 'AutonomousAgent.app' | head -n 1)"
+            if [ -z "$app" ]; then echo "AutonomousAgent.app not found"; find src-tauri/target -name '*.app' | head; exit 1; fi
+            ditto -c -k --sequesterRsrc --keepParent "$app" "out/AutonomousAgent-${{ matrix.name }}.zip"
           fi
           ls -l out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -73,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write        # build provenance (gh attestation verify)
+      id-token: write
       attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
