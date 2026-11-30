@@ -1,10 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import rawAssets from './assets.json' with { type: 'json' };
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const assetsPath = path.join(__dirname, 'assets.json');
-const assets = JSON.parse(fs.readFileSync(assetsPath, 'utf-8')) as {
+const assets = rawAssets as {
   pages: Record<string, string>;
   i18n: Record<string, Record<string, string>>;
   langs: string[];
