@@ -20,7 +20,7 @@ jobs:
             bun_target: bun-windows-x64
             rust_triple: x86_64-pc-windows-msvc
             bundles: nsis
-          - os: macos-14
+          - os: macos-latest
             name: macos-arm64
             bun_target: bun-darwin-arm64
             rust_triple: aarch64-apple-darwin
