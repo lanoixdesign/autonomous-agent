@@ -486,7 +486,7 @@ export class ConnectorManager {
         await this.mcpHttpRpc(rec.where, tok, 'initialize', {
           protocolVersion: '2024-11-05',
           capabilities: {},
-          clientInfo: { name: 'autonomous-agent', version: '0.11.0' },
+          clientInfo: { name: 'autonomous-agent', version: '0.11.1' },
         }, 1);
         const listRes = await this.mcpHttpRpc(rec.where, tok, 'tools/list', {}, 2);
         toolsRaw = listRes?.tools || [];
@@ -496,7 +496,7 @@ export class ConnectorManager {
         const res = await this.mcpStdioRpc(rec.where, envMap, [
           {
             method: 'initialize',
-            params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'autonomous-agent', version: '0.11.0' } },
+            params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'autonomous-agent', version: '0.11.1' } },
           },
           { method: 'notifications/initialized', notify: true },
           { method: 'tools/list', params: {} },
@@ -640,7 +640,7 @@ export class ConnectorManager {
       const out = await this.mcpStdioRpc(rec.where, parseEnvText(envRaw), [
         {
           method: 'initialize',
-          params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'autonomous-agent', version: '0.11.0' } },
+          params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'autonomous-agent', version: '0.11.1' } },
         },
         { method: 'notifications/initialized', notify: true },
         { method: 'tools/call', params: { name: toolName, arguments: args } },
