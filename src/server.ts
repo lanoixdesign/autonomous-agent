@@ -5,6 +5,7 @@ import express, { type Request, type Response } from 'express';
 import { browserState } from './browser.js';
 import { DevError, PREVIEW_CSP } from './devmode.js';
 import { BRICK_CSP } from './extensions.js';
+import { AgentError } from './agent-registry.js';
 import {
   BusyError,
   ConvError,
@@ -18,6 +19,7 @@ import {
   UploadError,
   convFolderRel,
 } from './harness.js';
+import { catalogTools } from './tools.js';
 import { defaultIDCConfig } from './idc.js';
 import { KeyRouter, PROVIDERS, type KeyEntry } from './llm.js';
 import { Permissions } from './permissions.js';
@@ -643,8 +645,41 @@ export function buildApp() {
   });
 
   // Tasks & Chat
-  app.get('/tasks', (_req, res) => {
-    res.json({ tasks: h.list() });
+  app.get('/agents', (_req, res) => {
+    res.json({ agents: h.listAgents(), tools: catalogTools() });
+  });
+
+  app.post('/agents', requireCsrf, (req, res) => {
+    try {
+      const rec = h.createAgent(req.body || {});
+      res.status(201).json(rec);
+    } catch (e: any) {
+      if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
+      else res.status(400).json({ error: e.message });
+    }
+  });
+
+  app.post('/agents/:id', requireCsrf, (req, res) => {
+    try {
+      res.json(h.updateAgent(String(req.params.id), req.body || {}));
+    } catch (e: any) {
+      if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
+      else res.status(400).json({ error: e.message });
+    }
+  });
+
+  app.post('/agents/:id/delete', requireCsrf, (req, res) => {
+    try {
+      res.json({ ok: true, ...h.deleteAgent(String(req.params.id)) });
+    } catch (e: any) {
+      if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
+      else res.status(400).json({ error: e.message });
+    }
+  });
+
+  app.get('/tasks', (req, res) => {
+    const agentId = typeof req.query.agent_id === 'string' ? req.query.agent_id : null;
+    res.json({ tasks: h.list(agentId) });
   });
 
   app.post('/tasks', requireCsrf, (req, res) => {
@@ -664,10 +699,12 @@ export function buildApp() {
     }
     try {
       const title = typeof data.title === 'string' ? data.title : null;
-      const task = h.submit(text, data.files, { idc: data.idc, dev: data.dev, lang: langArg(data), title });
+      const agentId = data.agent_id != null && data.agent_id !== '' ? String(data.agent_id) : null;
+      const task = h.submit(text, data.files, { idc: data.idc, dev: data.dev, lang: langArg(data), title, agentId });
       res.status(201).json(task.snapshot());
     } catch (e: any) {
       if (e instanceof DevError) res.status(404).json({ error: e.message, code: e.code });
+      else if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
       else if (e instanceof UploadError) res.status(e.status).json({ error: e.message });
       else if (e instanceof BusyError) res.status(409).json({ error: e.message });
       else res.status(400).json({ error: e.message });
