@@ -11,3 +11,4 @@ providers.yaml
 keys.yaml
 usage.json
 harness.sqlite3*
+node_modules/
