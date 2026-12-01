@@ -40,7 +40,7 @@ html[data-theme=dark] .theme .sun{display:block}
 @media (prefers-reduced-motion:reduce){.mascot .pupil{animation:none}}
 h1{font-size:clamp(28px,5vw,40px);line-height:1.15;margin:0 0 12px;color:var(--strong);font-weight:650}
 .lead{font-size:clamp(17px,2.4vw,20px);color:var(--text);max-width:36em;margin:0 auto 28px}
-.dl{display:flex;flex-direction:column;align-items:center;gap:10px}
+.dl{display:flex;flex-direction:column;align-items:center;gap:10px;scroll-margin-top:16px}
 .btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .big{display:inline-flex;align-items:center;gap:10px;background:var(--accent);color:var(--on)!important;text-decoration:none;font-weight:600;font-size:18px;padding:16px 28px;border-radius:14px;min-height:56px}
 .big:hover{filter:brightness(1.08)} .big svg{width:22px;height:22px}
@@ -114,6 +114,21 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);display
    <a href="https://github.com/lanoixdesign/autonomous-agent/releases/latest/download/AutonomousAgent-windows-x64.exe">Windows</a>·
    <a href="https://github.com/lanoixdesign/autonomous-agent/releases/latest" data-t="allFiles">tous les fichiers</a></p>
  </div>
+
+<section class="faq" aria-labelledby="faq">
+ <h2 id="faq" data-t="faqTitle">Questions fréquentes</h2>
+ <details><summary data-t="faq1q">C'est quoi, Autonomous Agent ?</summary><p data-t="faq1a">Une app gratuite pour Mac et Windows : un assistant IA qui agit sur ton ordinateur, pas juste un chat.</p></details>
+ <details><summary data-t="faq2q">Tu as créé une intelligence artificielle ?</summary><p data-t="faq2a">Non 🙂 L'IA, ce sont des modèles qui existent déjà (Gemini, OpenAI, etc.). Moi, j'ai construit l'« agent » autour : ce qui lui permet d'agir pour toi.</p></details>
+ <details><summary data-t="faq3q">Concrètement, ça change quoi ?</summary><p data-t="faq3a">Une IA classique te répond. Un agent fait le travail : il crée tes documents Word, Excel, PDF ou PowerPoint, range des fichiers et enchaîne plusieurs étapes tout seul.</p></details>
+ <details><summary data-t="faq4q">C'est quoi les petits personnages avec des yeux ?</summary><p data-t="faq4a">Ce sont tes agents ! Tu leur donnes un nom, un rôle, une couleur et une expression, et ils peuvent s'entraider.</p></details>
+ <details><summary data-t="faq5q">Il se souvient de moi ?</summary><p data-t="faq5a">Oui, il a une mémoire partagée qui garde le fil de tes conversations.</p></details>
+ <details><summary data-t="faq6q">Je peux l'utiliser à distance ?</summary><p data-t="faq6a">Oui, tu peux lui parler depuis Telegram, de façon sécurisée.</p></details>
+ <details><summary data-t="faq7q">C'est pour les informaticiens ?</summary><p data-t="faq7a">Non, c'est pensé pour tout le monde, même si tu débutes.</p></details>
+ <details><summary data-t="faqFilesQ">Mes fichiers restent-ils chez moi ?</summary><p data-t="faqFilesA">Oui. Tes fichiers et tes conversations restent sur ton ordinateur. L'application te demande toujours confirmation avant toute action importante.</p></details>
+ <details><summary data-t="faqNetQ">Ça marche sans internet ?</summary><p data-t="faqNetA">Oui, avec Ollama. Groq et Gemini ont besoin d'internet, mais Ollama fonctionne entièrement hors ligne.</p></details>
+ <details><summary data-t="faq8q">Ça coûte combien ?</summary><p data-t-html="faq8a">C'est gratuit et open source 🎁 Choisis ton ordinateur avec <a href="#dl">les boutons en haut de la page</a>.</p></details>
+</section>
+
  <figure>
   <img class="shot-light" src="app-light.webp" width="1280" height="800" loading="lazy" data-t-alt="shotAlt" alt="L'application en mode simple : l'agent demande « L'agent veut écrire un fichier dans Mes fichiers » avec deux boutons, Autoriser et Refuser.">
   <img class="shot-dark" src="app-dark.webp" width="1280" height="800" loading="lazy" data-t-alt="shotAlt" alt="">
@@ -154,12 +169,6 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);display
  </ol>
 </section>
 
-<section class="faq" aria-labelledby="faq">
- <h2 id="faq" data-t="faqTitle">Questions fréquentes</h2>
- <details><summary data-t="faq1q">C'est gratuit ?</summary><p data-t="faq1a">Oui. L'application est gratuite. Tu peux utiliser Groq ou Gemini avec une clé gratuite, ou Ollama qui tourne entièrement chez toi.</p></details>
- <details><summary data-t="faq2q">Mes fichiers restent-ils chez moi ?</summary><p data-t="faq2a">Oui. Tes fichiers et tes conversations restent sur ton ordinateur. L'application te demande toujours confirmation avant toute action importante.</p></details>
- <details><summary data-t="faq3q">Ça marche sans internet ?</summary><p data-t="faq3a">Oui, avec Ollama. Groq et Gemini ont besoin d'internet, mais Ollama fonctionne entièrement hors ligne.</p></details>
-</section>
 </main>
 
 <footer>
@@ -194,9 +203,17 @@ var T={
   w2:"Une fenêtre bleue « Windows a protégé votre ordinateur » s'affiche : clique « Informations complémentaires », puis « Exécuter quand même ».",
   s3t:"3. Choisis un fournisseur gratuit",s3d:"L'appli s'ouvre avec un écran de bienvenue. Tu choisis une clé gratuite chez Groq ou Gemini (sans carte bancaire), ou Ollama sur ton ordinateur. Tu peux aussi essayer d'abord sans clé.",
   groq:"Créer une clé Groq gratuite",help:"Aide pour bien démarrer",ollama:"Ma propre IA avec Ollama",versions:"Toutes les versions",privacy:"Cette page n'utilise ni cookie ni traceur.",themeDay:"Passer en mode jour",themeNight:"Passer en mode nuit",
-  faqTitle:"Questions fréquentes",faq1q:"C'est gratuit ?",faq1a:"Oui. L'application est gratuite. Tu peux utiliser Groq ou Gemini avec une clé gratuite, ou Ollama qui tourne entièrement chez toi.",
-  faq2q:"Mes fichiers restent-ils chez moi ?",faq2a:"Oui. Tes fichiers et tes conversations restent sur ton ordinateur. L'application te demande toujours confirmation avant toute action importante.",
-  faq3q:"Ça marche sans internet ?",faq3a:"Oui, avec Ollama. Groq et Gemini ont besoin d'internet, mais Ollama fonctionne entièrement hors ligne.",
+  faqTitle:"Questions fréquentes",
+  faq1q:"C'est quoi, Autonomous Agent ?",faq1a:"Une app gratuite pour Mac et Windows : un assistant IA qui agit sur ton ordinateur, pas juste un chat.",
+  faq2q:"Tu as créé une intelligence artificielle ?",faq2a:"Non 🙂 L'IA, ce sont des modèles qui existent déjà (Gemini, OpenAI, etc.). Moi, j'ai construit l'« agent » autour : ce qui lui permet d'agir pour toi.",
+  faq3q:"Concrètement, ça change quoi ?",faq3a:"Une IA classique te répond. Un agent fait le travail : il crée tes documents Word, Excel, PDF ou PowerPoint, range des fichiers et enchaîne plusieurs étapes tout seul.",
+  faq4q:"C'est quoi les petits personnages avec des yeux ?",faq4a:"Ce sont tes agents ! Tu leur donnes un nom, un rôle, une couleur et une expression, et ils peuvent s'entraider.",
+  faq5q:"Il se souvient de moi ?",faq5a:"Oui, il a une mémoire partagée qui garde le fil de tes conversations.",
+  faq6q:"Je peux l'utiliser à distance ?",faq6a:"Oui, tu peux lui parler depuis Telegram, de façon sécurisée.",
+  faq7q:"C'est pour les informaticiens ?",faq7a:"Non, c'est pensé pour tout le monde, même si tu débutes.",
+  faqFilesQ:"Mes fichiers restent-ils chez moi ?",faqFilesA:"Oui. Tes fichiers et tes conversations restent sur ton ordinateur. L'application te demande toujours confirmation avant toute action importante.",
+  faqNetQ:"Ça marche sans internet ?",faqNetA:"Oui, avec Ollama. Groq et Gemini ont besoin d'internet, mais Ollama fonctionne entièrement hors ligne.",
+  faq8q:"Ça coûte combien ?",faq8a:"C'est gratuit et open source 🎁 Choisis ton ordinateur avec <a href=\"#dl\">les boutons en haut de la page</a>.",
   docTitle:"Autonomous Agent — ton assistant IA sur ton ordinateur"},
  en:{title:"Your AI assistant, on your computer",
   lead:"Write what you want in plain words; the assistant does the work and always asks you before anything important. Free, and your files stay with you.",
@@ -216,9 +233,17 @@ var T={
   w2:"A blue “Windows protected your PC” window appears: click “More info”, then “Run anyway”.",
   s3t:"3. Choose a free provider",s3d:"The app opens with a welcome screen. You pick a free Groq or Gemini key (no card needed), or Ollama on your computer. You can also try it first without a key.",
   groq:"Create a free Groq key",help:"Getting started help",ollama:"My own AI with Ollama",versions:"All versions",privacy:"This page uses no cookies and no trackers.",themeDay:"Switch to light mode",themeNight:"Switch to dark mode",
-  faqTitle:"Frequently asked questions",faq1q:"Is it free?",faq1a:"Yes. The app is free. You can use Groq or Gemini with a free key, or Ollama, which runs entirely on your computer.",
-  faq2q:"Do my files stay with me?",faq2a:"Yes. Your files and conversations stay on your computer. The app always asks for confirmation before any risky action.",
-  faq3q:"Does it work without internet?",faq3a:"Yes, with Ollama. Groq and Gemini need internet, but Ollama works fully offline.",
+  faqTitle:"Frequently asked questions",
+  faq1q:"What is Autonomous Agent?",faq1a:"A free app for Mac and Windows: an AI assistant that acts on your computer, not just a chat.",
+  faq2q:"Did you create an artificial intelligence?",faq2a:"No 🙂 The AI is made of models that already exist (Gemini, OpenAI, and others). What I built is the “agent” around them: the part that lets it act for you.",
+  faq3q:"What does that change, in practice?",faq3a:"A usual AI answers you. An agent does the work: it creates your Word, Excel, PDF or PowerPoint files, tidies files, and carries out several steps on its own.",
+  faq4q:"What are the little characters with eyes?",faq4a:"Those are your agents! You give them a name, a role, a color and an expression, and they can help each other.",
+  faq5q:"Does it remember me?",faq5a:"Yes. It has a shared memory that keeps the thread of your conversations.",
+  faq6q:"Can I use it from somewhere else?",faq6a:"Yes. You can talk to it from Telegram, in a secure way.",
+  faq7q:"Is this only for people who work in IT?",faq7a:"No. It is made for everyone, even if you are just getting started.",
+  faqFilesQ:"Do my files stay with me?",faqFilesA:"Yes. Your files and conversations stay on your computer. The app always asks for confirmation before any risky action.",
+  faqNetQ:"Does it work without internet?",faqNetA:"Yes, with Ollama. Groq and Gemini need internet, but Ollama works fully offline.",
+  faq8q:"How much does it cost?",faq8a:"It's free and open source 🎁 Choose your computer with the <a href=\"#dl\">download buttons at the top of this page</a>.",
   docTitle:"Autonomous Agent — your AI assistant on your computer"}};
 var ua=navigator.userAgent||"", touch=(navigator.maxTouchPoints||0)>1;
 var os=/iPhone|iPad|iPod|Android/i.test(ua)||(/Macintosh/.test(ua)&&touch)?"mobile":/Windows/.test(ua)?"win":/Macintosh|Mac OS X/.test(ua)?"mac":/Linux|X11|CrOS/.test(ua)?"linux":"other";
@@ -240,6 +265,7 @@ function theme(){return document.documentElement.getAttribute("data-theme")==="d
 function themeLabel(){var b=document.getElementById("themeBtn");if(b)b.setAttribute("aria-label",theme()==="dark"?T[L].themeDay:T[L].themeNight);}
 function apply(l){L=l;var d=T[l];document.documentElement.lang=l;document.title=d.docTitle;
  document.querySelectorAll("[data-t]").forEach(function(e){var k=e.getAttribute("data-t");if(d[k])e.textContent=d[k];});
+ document.querySelectorAll("[data-t-html]").forEach(function(e){var k=e.getAttribute("data-t-html");if(d[k])e.innerHTML=d[k];});
  document.querySelectorAll("[data-t-alt]").forEach(function(e){e.alt=d[e.getAttribute("data-t-alt")];});
  document.querySelectorAll(".lang button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.lang===l));});
  themeLabel();draw();}
