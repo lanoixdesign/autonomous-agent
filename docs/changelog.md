@@ -8,7 +8,7 @@
 
 Every release with its files and notes: [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Latest notes: [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
 
-#### Local mini-AI by Mistral (Unreleased)
+#### Local mini-AI by Mistral (new in 0.12.0, 2026-12-08)
 
 ⚡ **A small AI on your computer, nothing to install**: turn it on in Settings → Local mini-AI (off by default). The
 app downloads the llama.cpp engine and Ministral 3 3B (Apache 2.0, 2.15 GB once, resumable, SHA-256 checked) and
@@ -144,7 +144,7 @@ Same features, quieter screens. Neutral backgrounds (off-white by day, soft dark
 
 Chaque version avec ses fichiers et ses notes : [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Dernières notes : [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
 
-#### Mini-IA locale de Mistral (pas encore publiée)
+#### Mini-IA locale de Mistral (nouveau en 0.12.0, 2026-12-08)
 
 ⚡ **Une petite IA sur ton ordinateur, rien à installer** : active-la dans Réglages → Mini-IA locale (désactivée par
 défaut). L'appli télécharge le moteur llama.cpp et Ministral 3 3B (Apache 2.0, 2,15 Go une fois, avec reprise et
