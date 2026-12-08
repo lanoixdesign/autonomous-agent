@@ -534,6 +534,43 @@ export function buildApp() {
     res.json(await probeOllama(addr));
   });
 
+  // Local orchestrator (small Mistral model on the CPU, opt-in)
+  app.get('/app/local-orchestrator', (_req, res) => {
+    res.json(h.localOrchestrator.view());
+  });
+
+  app.post('/app/local-orchestrator', requireCsrf, (req, res) => {
+    try {
+      res.json(h.localOrchestrator.update(req.body || {}));
+    } catch (e: any) {
+      res.status(400).json({ error: e?.message || 'invalid settings', code: e?.code || 'invalid' });
+    }
+  });
+
+  app.post('/app/local-orchestrator/prepare', requireCsrf, (_req, res) => {
+    void h.localOrchestrator.prepare();
+    res.json(h.localOrchestrator.view());
+  });
+
+  app.post('/app/local-orchestrator/cancel', requireCsrf, (_req, res) => {
+    h.localOrchestrator.cancel();
+    res.json(h.localOrchestrator.view());
+  });
+
+  app.post('/app/local-orchestrator/remove', requireCsrf, (_req, res) => {
+    h.localOrchestrator.removeDownloads();
+    res.json(h.localOrchestrator.view());
+  });
+
+  app.post('/app/local-orchestrator/test', requireCsrf, async (req, res) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 2000) : '';
+    if (!text) {
+      res.status(400).json({ error: "'text' is required", code: 'text_required' });
+      return;
+    }
+    res.json({ result: await h.testLocalRoute(text), status: h.localOrchestrator.view() });
+  });
+
   app.post('/app/providers/order', requireCsrf, (req, res) => {
     try {
       res.json({ providers: control.reorder(req.body?.ids) });

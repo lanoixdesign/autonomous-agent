@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Agent, type ConfirmFn } from './agent.js';
+import { Agent, type AgentPlan, type ConfirmFn } from './agent.js';
+import { LocalOrchestrator } from './local-orchestrator.js';
+import { ROUTER_TOOL_NAMES, type RoutingTool } from './orchestrator-format.js';
 import { ConnectorManager } from './connectors.js';
 import { DevError, Projects, devRules } from './devmode.js';
 import { BrickLibrary, TodoStore, CommunityHub } from './extensions.js';
@@ -1002,6 +1004,7 @@ export class Harness {
   bricks: BrickLibrary;
   community: CommunityHub;
   connectors: ConnectorManager;
+  localOrchestrator: LocalOrchestrator;
   rules = new Map<string, Record<string, any>>();
   schedules = new Map<string, Record<string, any>>();
   private tasks = new Map<string, Task>();
@@ -1048,6 +1051,8 @@ export class Harness {
     this.bricks = new BrickLibrary(this.workspace);
     this.community = new CommunityHub(this.workspace, this.stateDir);
     this.connectors = new ConnectorManager(this.stateDir, this.workspace, this.control.secrets);
+    this.localOrchestrator = new LocalOrchestrator(this.stateDir, { secrets: this.control.secrets });
+    if (this.localOrchestrator.config.enabled) void this.localOrchestrator.prepare();
     this.control.h = this;
     this.restore();
     this.refreshTelegramBridge();
@@ -1328,6 +1333,7 @@ export class Harness {
             ...(data.draft ? { draft: true } : {}),
             ...(data.reviewed ? { reviewed: true } : {}),
             ...(data.handoff ? { handoff: true } : {}),
+            ...(data.local ? { local: true } : {}),
           });
         } else if (kind === 'stop') {
           task.addEvent('stop', { agent: data.agent || 'root', reason: data.reason });
@@ -1428,7 +1434,8 @@ export class Harness {
         this.syncIdc(task);
         this.syncDev(task);
         const turnUserText = task.lastText || task.text;
-        const res = await task.agent.run(content);
+        const plan = this.localOrchestrator.config.enabled ? await this.localPlan(task, content) : null;
+        const res = plan ? await task.agent.run(content, { plan }) : await task.agent.run(content);
         task.result = res.answer;
         task.stopReason = res.stop_reason;
         task.finishTurn(res);
@@ -1452,6 +1459,71 @@ export class Harness {
     } finally {
       this.releaseSlot();
     }
+  }
+
+  /**
+   * Ask the local orchestrator (only when the user turned it on) for a plan: a direct answer or a
+   * first tool call. Returns null to keep the normal path (main model), which is also the fallback.
+   */
+  private async localPlan(task: Task, content: string | any[]): Promise<AgentPlan | null> {
+    const agent = task.agent;
+    if (!agent || typeof content !== 'string' || task.idc || task.dev || task.source.startsWith('schedule')) return null;
+    const tools: RoutingTool[] = ROUTER_TOOL_NAMES.filter((n) => agent.tools.has(n)).map((n) => {
+      const t = agent.tools.get(n)!;
+      return { name: t.name, description: t.description, parameters: t.parameters };
+    });
+    const agents = agent.tools.has('ask_agent')
+      ? this.agentRegistry.list().filter((a) => a.id !== task.ownerId).map((a) => ({ name: a.name, role: a.role }))
+      : [];
+    const lang = agent.lang || agent.uiLang || this.lang;
+    const r = await this.localOrchestrator.route({
+      text: content,
+      tools,
+      agents,
+      ctx: { lang, workspace: this.workspace, sandbox: this.sandboxOn() },
+      signal: task.abortCtrl.signal,
+    });
+    if (!r.ok) {
+      if (r.reason !== 'off' && r.reason !== 'cancelled') task.addEvent('router', { fallback: r.reason, ms: r.ms });
+      return null;
+    }
+    const d = r.decision;
+    const info: Record<string, any> = { route: d.route, ms: r.ms, source: r.source };
+    if (d.route === 'tool') info.tool = d.tool;
+    if (d.route === 'agent') info.agent = d.agent;
+    let plan: AgentPlan | null = null;
+    if (d.route === 'answer') plan = { answer: d.answer };
+    else if (d.route === 'agent') plan = { call: { name: 'ask_agent', arguments: { agent: d.agent, question: d.task } } };
+    else if (d.route === 'tool') {
+      const args = { ...d.arguments };
+      if ((d.tool === 'write_file' || d.tool === 'image_generate') && typeof args.path === 'string') {
+        // New files go in the conversation folder, like the main model does; never overwrite.
+        const rel = args.path.replace(/\\/g, '/').replace(/^\.\//, '');
+        args.path = /^(conversations|projects|uploads)\//.test(rel) ? rel : `${convFolderRel(task.id, task.dev)}/${rel}`;
+        const root = path.resolve(this.workspace);
+        const full = path.resolve(root, args.path);
+        const unsafe = !full.startsWith(root + path.sep) || args.path.split('/').some((x: string) => !x || x === '..' || x.startsWith('.'));
+        if (unsafe || fs.existsSync(full)) {
+          task.addEvent('router', { ...info, fallback: 'file_exists' });
+          return null;
+        }
+      }
+      plan = { call: { name: d.tool, arguments: args } };
+    }
+    task.addEvent('router', info);
+    return plan;
+  }
+
+  /** Settings page "Try it": route a sample message with the main agent's tools (nothing is executed). */
+  async testLocalRoute(text: string): Promise<Record<string, any>> {
+    const main = this.agentRegistry.main();
+    const allowed = new Set(toolsForAllowlist(main.tools).map((t) => t.name));
+    const tools: RoutingTool[] = defaultTools()
+      .filter((t) => (ROUTER_TOOL_NAMES as readonly string[]).includes(t.name) && allowed.has(t.name))
+      .map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+    const agents = this.agentRegistry.list().filter((a) => a.id !== main.id).map((a) => ({ name: a.name, role: a.role }));
+    const lang = detectLang(text) || this.control.cfg.get('lang') || this.lang;
+    return await this.localOrchestrator.route({ text, tools, agents, ctx: { lang, workspace: this.workspace, sandbox: this.sandboxOn() } });
   }
 
   private recordTurnMemory(task: Task, userText: string, aiText: string): void {

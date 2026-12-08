@@ -13,7 +13,7 @@
 
 export const ROUTING_FORMAT_VERSION = 1;
 export const ESCALATE_REASONS = ['complex', 'unsure', 'missing_tool'] as const;
-export const MAX_ANSWER_CHARS = 600;
+export const MAX_ANSWER_CHARS = 400;
 export const MAX_TASK_CHARS = 300;
 
 export type RoutingTool = { name: string; description: string; parameters: Record<string, any> };
@@ -33,6 +33,7 @@ Read the user's message and reply with ONE JSON object, nothing else:
 - {"route":"agent","agent":"<name>","task":"..."} when the user asks for one of their agents below, or the request clearly matches its job. Write the task in one short sentence.
 - {"route":"escalate","reason":"complex"|"unsure"|"missing_tool"} when no first step is obvious, when you are not sure, or when the needed tool is not listed.
 For anything that changes over time (weather, news, prices, opening hours) use web_search if it is listed. Never invent facts about the user's files.
+Never write long texts or documents yourself (presentations, reports, .pptx, .docx, .pdf, .xlsx): escalate with "complex".
 Context: lang={lang} workspace={workspace} sandbox={sandbox}
 Tools:
 {tools}
