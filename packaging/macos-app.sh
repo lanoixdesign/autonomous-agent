@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Wrap a compiled Mac binary in a minimal .app and zip it.
-#   packaging/macos-app.sh dist/AutonomousAgent 0.11.1 out/AutonomousAgent-macos-arm64.zip
+#   packaging/macos-app.sh dist/AutonomousAgent 0.12.0 out/AutonomousAgent-macos-arm64.zip
 set -euo pipefail
 BIN="$1"
 VERSION="$2"

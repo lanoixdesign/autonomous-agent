@@ -7,7 +7,7 @@ import { CATEGORIES, MODES, Permissions, YOLO_PROTECTED } from './permissions.js
 import { maskUi } from './redact.js';
 import type { Category, IDCConfigData, Mode, ProviderRecord, ThemeMode, TraceMode, UIMode } from './types.js';
 
-export const APP_VERSION = '0.11.1';
+export const APP_VERSION = '0.12.0';
 export const SETTINGS_FILE = 'settings.json';
 export const PROVIDERS_FILE = 'providers-ui.json';
 export const SECRETS_FILE = 'secrets.json';
