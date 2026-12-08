@@ -15,3 +15,8 @@ node_modules/
 src-tauri/target/
 src-tauri/binaries/
 src-tauri/gen/
+
+# orchestrator training kit outputs (regenerate with orchestrator/run_on_gpu.*)
+orchestrator/data/
+orchestrator/out/
+orchestrator/tools/

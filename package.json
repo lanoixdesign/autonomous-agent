@@ -7,7 +7,9 @@
     "dev": "PORT=3000 tsx watch src/server.ts",
     "build": "tsc --noEmit",
     "start": "tsx src/server.ts",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit && bun run check",
+    "check": "bun scripts/check-agent-appearance.ts && bun scripts/check-agent-calls.ts && bun scripts/check-agent-ui.ts && bun scripts/check-agents.ts && bun scripts/check-telegram-allowlist.ts && bun scripts/check-orchestrator-tools.ts && bun scripts/check-orchestrator-kit.ts",
+    "orchestrator:tools": "bun scripts/export-orchestrator-tools.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

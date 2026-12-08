@@ -1,0 +1,14 @@
+# Training kit only (NOT shipped in the app). Install torch with CUDA first, see run_on_gpu.ps1 / .sh.
+transformers>=5.27,<6
+trl>=1.19,<2
+peft>=0.22,<1
+bitsandbytes>=0.50
+accelerate>=1.16
+datasets>=5.2
+sentencepiece
+protobuf
+safetensors
+huggingface_hub
+# for convert_hf_to_gguf.py (llama.cpp; its own gguf-py folder is used)
+mistral-common
+numpy

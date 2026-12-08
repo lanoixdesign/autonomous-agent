@@ -3,6 +3,36 @@
 export const ASK_AGENT_MAX_DEPTH = 2;
 export const CREATE_AGENT_TIMEOUT_SEC = 600;
 
+/** Schemas of the persona tools (also exported to orchestrator/tools.json). create_agent is main-agent only. */
+export const ASK_AGENT_SPEC = {
+  name: 'ask_agent',
+  description: 'Ask another named agent a question and get their answer. Use their name or id.',
+  category: 'delegate' as const,
+  parameters: {
+    type: 'object',
+    properties: {
+      agent: { type: 'string', description: 'name or id of the agent to ask' },
+      question: { type: 'string', description: 'the question or request' },
+    },
+    required: ['agent', 'question'],
+  },
+};
+
+export const CREATE_AGENT_SPEC = {
+  name: 'create_agent',
+  description: 'Propose a new named agent. The user must confirm a form in the app before it is created.',
+  category: 'delegate' as const,
+  parameters: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'short name, e.g. Researcher' },
+      role: { type: 'string', description: 'what this agent does, in everyday words' },
+      tools: { type: 'array', items: { type: 'string' }, description: 'optional list of tool names; omit for all tools' },
+    },
+    required: ['name', 'role'],
+  },
+};
+
 export type AskAgentDecision =
   | { ok: true }
   | { ok: false; reason: 'cycle' | 'depth' | 'self' | 'missing' };
