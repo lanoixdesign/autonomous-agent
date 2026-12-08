@@ -87,7 +87,7 @@ bad('bonjour', 'not_json');
 bad('[1,2]', 'not_object');
 bad('{"route":"answer","answer":""}', 'bad_answer');
 bad('{"route":"answer","answer":"x","extra":1}', 'bad_answer');
-bad(JSON.stringify({ route: 'answer', answer: 'x'.repeat(601) }), 'answer_too_long');
+bad(JSON.stringify({ route: 'answer', answer: 'x'.repeat(401) }), 'answer_too_long');
 bad(JSON.stringify({ route: 'agent', agent: 'Chercheur', task: 'x'.repeat(301) }), 'bad_agent');
 bad('{"route":"escalate","reason":"bored"}', 'bad_escalate');
 bad('{"route":"agent","agent":"Inconnu","task":"x"}', 'unknown_agent');

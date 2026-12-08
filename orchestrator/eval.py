@@ -63,7 +63,7 @@ def args_match(expected: dict, got: dict, export: dict, tool: str) -> bool:
 
 
 def call(endpoint: str, model: str, key: str | None, messages: list, schema: dict | None, timeout: float) -> tuple[str, float]:
-    body = {"model": model, "messages": messages, "temperature": 0, "max_tokens": 400}
+    body = {"model": model, "messages": messages, "temperature": 0, "max_tokens": 200}
     if schema is not None:
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "route", "schema": schema, "strict": True}}
     req = urllib.request.Request(endpoint.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(), method="POST",

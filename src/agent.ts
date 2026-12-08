@@ -70,6 +70,17 @@ export const SWARM_TOOL_SPECS = {
   },
 } satisfies Record<string, Omit<ToolDef, 'execute'>>;
 
+/** A step decided by the local orchestrator before the main model runs. */
+export type AgentPlan = { answer: string } | { call: { name: string; arguments: Record<string, any> } };
+
+/** 9 alphanumeric characters: accepted by every provider (Mistral requires exactly this format). */
+function planCallId(): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let out = '';
+  for (let i = 0; i < 9; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
 export interface Budget {
   max_steps: number;
   max_tool_calls: number;
@@ -370,9 +381,9 @@ export class Agent {
     return `${this.swarmRunId}:${this.agentId}`;
   }
 
-  async run(task: string | any[]): Promise<RunResult> {
+  async run(task: string | any[], opts: { plan?: AgentPlan | null } = {}): Promise<RunResult> {
     try {
-      return await this._run(task);
+      return await this._run(task, opts.plan || null);
     } finally {
       if (this.depth === 0) {
         this.llm.releaseHolder?.(this.holder);
@@ -380,7 +391,7 @@ export class Agent {
     }
   }
 
-  private async _run(task: string | any[]): Promise<RunResult> {
+  private async _run(task: string | any[], plan: AgentPlan | null = null): Promise<RunResult> {
     const plain = typeof task === 'string'
       ? task
       : task.filter((p) => p?.type === 'text').map((p) => p.text).join('\n');
@@ -408,6 +419,23 @@ export class Agent {
       this.messages.push({ role: 'assistant', content: text });
       return { answer: text, stop_reason: reason, steps, tool_calls: toolCalls, tokens, messages: this.messages, cost: Math.round(cost * 1e8) / 1e8 };
     };
+
+    // Plan from the local orchestrator (only when the user turned it on): a direct answer, or a
+    // first tool call that goes through the normal permission checks before the main model continues.
+    if (plan && 'answer' in plan) {
+      this.messages.push({ role: 'assistant', content: plan.answer });
+      this.onEvent('assistant', { agent: this.agentId, content: plan.answer, final: true, local: true });
+      return { answer: plan.answer, stop_reason: 'final', steps, tool_calls: toolCalls, tokens, messages: this.messages, cost: 0 };
+    }
+    if (plan && 'call' in plan && this.tools.has(plan.call.name)) {
+      const id = planCallId();
+      const argsJson = JSON.stringify(plan.call.arguments || {});
+      this.messages.push({ role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name: plan.call.name, arguments: argsJson } }] });
+      const obs = await this.executeTool(plan.call.name, argsJson);
+      toolCalls += 1;
+      lastCalls.push(plan.call.name + argsJson);
+      this.messages.push({ role: 'tool', tool_call_id: id, content: obs });
+    }
 
     while (true) {
       let reason: string | null = null;
