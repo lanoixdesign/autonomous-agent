@@ -33,8 +33,8 @@ powershell -ExecutionPolicy Bypass -File orchestrator\run_on_gpu.ps1
 
 Le script fait tout : environnement Python, PyTorch CUDA, jeu de données, entraînement QLoRA, fusion
 en fp16, conversion GGUF, quantification Q4_K_M, puis évaluation avec le même moteur que l'appli.
-Résultat : `orchestrator\out\router-q4_k_m.gguf` (≈ 2 Go). Dans l'appli : **Réglages → Mini-orchestrateur
-local → Mon propre fichier GGUF**, puis choisis ce fichier.
+Résultat : `orchestrator\out\router-q4_k_m.gguf` (≈ 2 Go). Dans l'appli : **Réglages → Mini-IA locale → Choisir le
+modèle → Mon propre fichier GGUF**, puis colle le chemin de ce fichier.
 
 Pour un essai rapide (~10 min) : ajoute `-Quick`. Sous Linux : `bash orchestrator/run_on_gpu.sh`
 (`QUICK=1` pour l'essai rapide).
@@ -77,8 +77,8 @@ powershell -ExecutionPolicy Bypass -File orchestrator\run_on_gpu.ps1
 
 It sets up Python and CUDA PyTorch, builds the dataset, runs QLoRA, merges in fp16, converts to GGUF,
 quantizes to Q4_K_M and evaluates with the same engine as the app. Output:
-`orchestrator\out\router-q4_k_m.gguf` (~2 GB). In the app: **Settings → Local orchestrator → My own
-GGUF file**. Add `-Quick` for a ~10-minute test run. On Linux: `bash orchestrator/run_on_gpu.sh`.
+`orchestrator\out\router-q4_k_m.gguf` (~2 GB). In the app: **Settings → Local mini-AI → Choose the
+model → My own GGUF file**, then paste that file's path. Add `-Quick` for a ~10-minute test run. On Linux: `bash orchestrator/run_on_gpu.sh`.
 
 Base model score before fine-tuning (120 test rows, 4 CPU cores): valid output 100%, right route 77%,
 right decision 73%.

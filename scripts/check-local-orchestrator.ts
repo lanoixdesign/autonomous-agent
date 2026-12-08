@@ -224,6 +224,31 @@ const llm4 = new RecLLM();
 await makeAgent(llm4).run('x');
 assert(llm4.seen[0].length === 2 && llm4.seen[0][1].role === 'user', 'without a plan the history is unchanged');
 
+// UI: the Settings section and chat banner exist, and every lo.* text is translated in both languages ("tu" in French).
+const assets = JSON.parse(fs.readFileSync(path.join(import.meta.dir, '../src/ui/assets.json'), 'utf8'));
+const settingsPage: string = assets.pages.settings;
+const chatPage: string = assets.pages.chat;
+assert(settingsPage.includes('id="localai"') && settingsPage.includes('href="#localai"'), 'settings: local mini-AI section + nav link');
+assert(chatPage.includes('id="lobanner"'), 'chat: opt-in banner');
+const loKeys = (lang: string) => Object.keys(assets.i18n[lang]).filter((k) => k.startsWith('lo.')).sort();
+assert(loKeys('en').length >= 40 && JSON.stringify(loKeys('en')) === JSON.stringify(loKeys('fr')), 'lo.* keys: same set in EN and FR');
+for (const k of loKeys('fr')) {
+  assert(String(assets.i18n.fr[k]).trim() && String(assets.i18n.en[k]).trim(), `lo.* text not empty: ${k}`);
+  assert(!/\b(vous|votre|vos)\b/i.test(assets.i18n.fr[k]), `French uses "tu": ${k}`);
+}
+for (const m of (settingsPage + chatPage).matchAll(/["'](lo\.[A-Za-z0-9_.]+)["']/g)) {
+  const k = m[1].replace(/\.$/, '');
+  assert(k in assets.i18n.en || loKeys('en').some((x) => x.startsWith(k + '.')), `used key is defined: ${k}`);
+}
+
+const STATES = ['off', 'needs_download', 'downloading', 'starting', 'ready', 'slow', 'error'];
+for (const st of STATES) assert(`lo.st.${st}` in assets.i18n.en, `status text for state ${st}`);
+for (const r of ['platform', 'macos_too_old', 'low_memory', 'few_cpus']) assert(`lo.st.unsupported.${r}` in assets.i18n.en, `status text for unsupported/${r}`);
+for (const r of [...STATES, 'unsupported', 'invalid_output', 'timeout', 'engine_error', 'file_exists', 'cancelled']) {
+  if (r !== 'ready') assert(`lo.why.${r}` in assets.i18n.en, `fallback reason text: ${r}`);
+}
+for (const r of ['answer', 'tool', 'agent', 'escalate']) assert(`lo.route.${r}` in assets.i18n.en && `lo.try.${r}` in assets.i18n.en, `route text: ${r}`);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) {
   console.error(`${failed} check(s) failed`);

@@ -4,8 +4,8 @@
     powershell -ExecutionPolicy Bypass -File orchestrator\run_on_gpu.ps1
 
   Steps: Python venv -> PyTorch CUDA -> dataset -> QLoRA training -> merge fp16 -> GGUF -> Q4_K_M -> eval.
-  Result: orchestrator\out\router-q4_k_m.gguf (about 2 GB). In the app: Settings > Local orchestrator >
-  "My own GGUF file" and pick that file.
+  Result: orchestrator\out\router-q4_k_m.gguf (about 2 GB). In the app: Settings > Local mini-AI >
+  Choose the model > "My own GGUF file", then paste that file's path.
 
   Options:  -Quick (tiny run to test the pipeline, ~10 min)   -EvalRows 200   -Cuda cu132|cu126
 #>
@@ -89,4 +89,4 @@ try {
 }
 
 Write-Host "`nDone. Your model: $Here\out\router-q4_k_m.gguf" -ForegroundColor Green
-Write-Host "In the app: Settings > Local orchestrator > My own GGUF file."
+Write-Host "In the app: Settings > Local mini-AI > Choose the model > My own GGUF file (paste the path above)."

@@ -38,6 +38,7 @@ No Python, no install, no command line. All versions: [Releases](https://github.
 
 - [Getting started](docs/getting-started.md): first launch, settings, where your files and keys go
 - [Simple and Advanced mode](docs/simple-mode.md): what a beginner sees, and where everything else is
+- [Local mini-AI (Mistral)](docs/orchestrator.md): a small model on your computer answers simple messages right away, nothing to install
 - [My own AI with Ollama](docs/ollama.md): no key, your own model (e.g. on a Shadow PC)
 - [Gemini (Google AI Studio)](docs/gemini.md): a free key, good at code, multi-step work and looking at pictures
 - [API keys and limits](docs/keys.md): several keys, backup keys, free-tier limits
@@ -82,6 +83,7 @@ Pas de Python, rien à installer, aucune ligne de commande. Toutes les versions 
 ### En savoir plus
 
 - [Mode simple et mode avancé](docs/simple-mode.md#francais) : ce que voit un débutant, et où est tout le reste
+- [Mini-IA locale (Mistral)](docs/orchestrator.md#francais) : un petit modèle sur ton ordinateur répond tout de suite aux messages simples, rien à installer
 - [Ma propre IA avec Ollama](docs/ollama.md#francais) : sans clé, ton propre modèle (par exemple sur un PC Shadow)
 - [Gemini (Google AI Studio)](docs/gemini.md#francais) : une clé gratuite, bonne pour le code, les tâches en plusieurs étapes et regarder tes images
 - [Bien démarrer](docs/getting-started.md#francais) : premier lancement, réglages, où vont tes fichiers et tes clés

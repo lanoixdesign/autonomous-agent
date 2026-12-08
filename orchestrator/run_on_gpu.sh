@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Train the local router on a Linux machine with an NVIDIA GPU, in one command:
 #   bash orchestrator/run_on_gpu.sh            (QUICK=1 for a tiny test run, EVAL_ROWS=200, CUDA=cu132|cu126)
-# Result: orchestrator/out/router-q4_k_m.gguf -> in the app: Settings > Local orchestrator > My own GGUF file.
+# Result: orchestrator/out/router-q4_k_m.gguf -> in the app: Settings > Local mini-AI > Choose the model > My own GGUF file.
 set -euo pipefail
 LLAMA_TAG=b13072
 EVAL_ROWS=${EVAL_ROWS:-200}
