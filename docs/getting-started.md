@@ -130,6 +130,8 @@ Advanced mode, see [Simple and Advanced mode](simple-mode.md)):
   (`sk-d••••RET2`) with their usage. Changes apply to the next message, **no restart**.
 - **General**: language, theme, Simple / Expert, work details, larger text, work folder, conversations at
   once, approval timeout.
+- **Local mini-AI**: a small Mistral model on your computer that answers simple messages right away
+  (off by default, 2.15 GB to download once). See [Local mini-AI](orchestrator.md).
 - **Permissions** (Expert): allow / ask / deny per risk category. **send** and **spend** can never be set to
   "allow".
 - **IDC mode** (Expert): on/off and its parameters.
@@ -301,6 +303,8 @@ et **Mes fichiers** apparaissent en mode avancé, voir [Mode simple et mode avan
   s'appliquent au message suivant, **sans redémarrage**.
 - **Général** : langue, thème, Simple / Expert, détails du travail, texte plus grand, dossier de travail,
   conversations simultanées, délai de validation.
+- **Mini-IA locale** : un petit modèle Mistral sur ton ordinateur qui répond tout de suite aux messages
+  simples (désactivée par défaut, 2,15 Go à télécharger une fois). Voir [Mini-IA locale](orchestrator.md#francais).
 - **Autorisations** (Expert) : autoriser / demander / refuser par catégorie de risque. **envoi** et
   **dépense** ne peuvent jamais être mis sur « autoriser ».
 - **Mode IDC** (Expert) : activé/désactivé et ses paramètres.

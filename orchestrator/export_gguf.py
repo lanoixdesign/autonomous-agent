@@ -3,7 +3,7 @@
 
   python export_gguf.py --out out --llama-cpp ../llama.cpp
 Produces out/router-q4_k_m.gguf (about 2 GB) and prints its SHA-256: that is the file you pick in the
-app (Settings > Local orchestrator > "My own GGUF file").
+app (Settings > Local mini-AI > Choose the model > "My own GGUF file").
 
 --llama-cpp is a clone of https://github.com/ggml-org/llama.cpp (for convert_hf_to_gguf.py) with a
 llama-quantize binary built or downloaded from its releases (--quantize to point at it).

@@ -8,6 +8,15 @@
 
 Every release with its files and notes: [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Latest notes: [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
 
+#### Local mini-AI by Mistral (Unreleased)
+
+⚡ **A small AI on your computer, nothing to install**: turn it on in Settings → Local mini-AI (off by default). The
+app downloads the llama.cpp engine and Ministral 3 3B (Apache 2.0, 2.15 GB once, resumable, SHA-256 checked) and
+runs it on the CPU. It answers simple messages itself (**⚡ local answer**), starts the first tool, or hands the task
+to an agent; anything complex, slow or invalid goes to your usual model. You can use your own GGUF file or an
+OpenAI-compatible server instead. Training kit for a fine-tuned router: `orchestrator/`. See
+[Local mini-AI](orchestrator.md).
+
 #### UI Bricks, todo.md and GitHub Community Hub (new in 0.9.22)
 
 🧩 **Self-extending UI with Bricks & Skills**: The agent can code interactive widgets (`brick_create`) mounted live in the chat dock, or register reusable skills (`skill_create`).
@@ -134,6 +143,15 @@ Same features, quieter screens. Neutral backgrounds (off-white by day, soft dark
 ## Français
 
 Chaque version avec ses fichiers et ses notes : [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Dernières notes : [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
+
+#### Mini-IA locale de Mistral (pas encore publiée)
+
+⚡ **Une petite IA sur ton ordinateur, rien à installer** : active-la dans Réglages → Mini-IA locale (désactivée par
+défaut). L'appli télécharge le moteur llama.cpp et Ministral 3 3B (Apache 2.0, 2,15 Go une fois, avec reprise et
+vérification SHA-256) et le fait tourner sur le processeur. Elle répond elle-même aux messages simples
+(**⚡ réponse locale**), lance le premier outil ou confie la tâche à un agent ; tout ce qui est complexe, lent ou
+invalide va à ton modèle habituel. Tu peux aussi utiliser ton propre fichier GGUF ou un serveur compatible OpenAI.
+Kit d'entraînement pour un aiguilleur fine-tuné : `orchestrator/`. Voir [Mini-IA locale](orchestrator.md#francais).
 
 #### Briques d'interface, todo.md et Hub Communautaire GitHub (nouveau en 0.9.22)
 

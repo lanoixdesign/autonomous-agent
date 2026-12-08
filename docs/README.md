@@ -6,6 +6,7 @@
 |---|---|
 | [Getting started (desktop app)](getting-started.md) | [Bien démarrer](getting-started.md#francais) |
 | [Simple and Advanced mode](simple-mode.md) | [Mode simple et mode avancé](simple-mode.md#francais) |
+| [Local mini-AI (Mistral)](orchestrator.md) | [Mini-IA locale (Mistral)](orchestrator.md#francais) |
 | [My own AI with Ollama](ollama.md) | [Ma propre IA avec Ollama](ollama.md#francais) |
 | [Gemini (Google AI Studio)](gemini.md) | [Gemini (Google AI Studio)](gemini.md#francais) |
 | [API keys, limits and backup keys](keys.md) | [Clés d'API, limites, clés de secours](keys.md#francais) |
