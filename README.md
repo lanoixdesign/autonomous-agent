@@ -23,6 +23,23 @@ No Python, no install, no command line. All versions: [Releases](https://github.
 
 ![The chat window](docs/images/screenshot.png)
 
+### System requirements for the local mini-AI (Ministral 3 3B)
+
+The [local mini-AI](docs/orchestrator.md) is optional and **off by default**. These requirements are only for the
+mini-AI. Without it, the app works on the computers listed under Download above (Mac with Apple Silicon or Intel,
+Windows 10 / 11 64-bit).
+
+| | |
+|---|---|
+| **Memory (RAM)** | 6 GB minimum, 8 GB recommended |
+| **Processor** | runs on the CPU only, no graphics card needed; 4 cores or more |
+| **Download** | the model: 2.15 GB, downloaded once (plus the llama.cpp engine, 13–26 MB); about 2.6 GB of memory in use while it runs |
+| **Systems** | 64-bit Windows, macOS 13.3 or newer (Apple Silicon or Intel), Linux |
+| **Speed** | about 10 tokens per second on 4 cores, so about 2–7 seconds per decision |
+
+If your computer doesn't meet these requirements, the app says the mini-AI isn't available and uses your usual
+model. The rest of the app keeps working.
+
 ### Get started in 3 steps
 
 1. **Download** the file for your computer above and open it. The app opens **in its own window**
@@ -66,6 +83,23 @@ travaille en équipe d'assistants, et il te demande toujours ton accord avant to
 Pas de Python, rien à installer, aucune ligne de commande. Toutes les versions : [Releases](https://github.com/lanoixdesign/autonomous-agent/releases/latest).
 
 ![La fenêtre de chat](docs/images/screenshot.png)
+
+### Exigences requises pour la mini-IA locale (Ministral 3 3B)
+
+La [mini-IA locale](docs/orchestrator.md#francais) est facultative et **désactivée par défaut**. Ces exigences ne
+concernent que la mini-IA. Sans elle, l'appli fonctionne sur les ordinateurs indiqués dans Télécharger ci-dessus
+(Mac avec puce Apple ou Intel, Windows 10 / 11 64 bits).
+
+| | |
+|---|---|
+| **Mémoire (RAM)** | 6 Go au minimum, 8 Go conseillés |
+| **Processeur** | elle tourne uniquement sur le processeur (CPU), sans carte graphique ; 4 cœurs ou plus |
+| **Téléchargement** | le modèle : 2,15 Go, une seule fois (plus le moteur llama.cpp, 13 à 26 Mo) ; environ 2,6 Go de mémoire utilisés pendant qu'elle tourne |
+| **Systèmes** | Windows 64 bits, macOS 13.3 ou plus récent (puce Apple ou Intel), Linux |
+| **Vitesse** | environ 10 tokens par seconde sur 4 cœurs, soit environ 2 à 7 secondes par décision |
+
+Si ton ordinateur ne remplit pas ces conditions, l'appli indique que la mini-IA n'est pas disponible et utilise
+ton modèle habituel. Le reste de l'appli continue de fonctionner.
 
 ### Démarrer en 3 étapes
 
