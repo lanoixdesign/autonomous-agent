@@ -46,6 +46,8 @@ h1{font-size:clamp(28px,5vw,40px);line-height:1.15;margin:0 0 12px;color:var(--s
 .big:hover{filter:brightness(1.08)} .big svg{width:22px;height:22px}
 .big.second{background:var(--card);color:var(--strong)!important;border:1px solid var(--line)}
 .note{color:var(--muted);font-size:14px;margin:0}
+.miniai{max-width:46em;margin:4px auto 0;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);font-size:13.5px;line-height:1.5}
+.miniai b{color:var(--strong);font-weight:600}
 .others{font-size:14px;color:var(--muted)} .others a{margin:0 6px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 figure{margin:32px 0 8px}
@@ -71,6 +73,13 @@ kbd,.ui{font:600 14px system-ui,sans-serif;background:var(--chip);border-radius:
 .faq details{margin:0 0 10px;padding:2px 16px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .faq summary{min-height:44px;font-weight:600;color:var(--strong)}
 .faq details p{margin:0 0 8px}
+.req{max-width:36em;margin:28px auto 0;padding:6px 20px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:left}
+.req h2{font-size:19px;margin:16px 0 10px}
+.req p{margin:0 0 10px}
+.req ul{list-style:none;padding:0;margin:0 0 10px}
+.req li{padding:8px 0;border-top:1px solid var(--line)}
+.req li b{color:var(--strong)}
+.req .small{font-size:14px;color:var(--muted);margin:0}
 footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);display:flex;gap:18px;flex-wrap:wrap;justify-content:center;font-size:14px;color:var(--muted)}
 [hidden]{display:none!important}
 @media (max-width:560px){.wrap{padding:14px 16px 40px}.hero{padding:24px 0 16px}.big{width:100%;justify-content:center}.btns{width:100%;flex-direction:column}.brand span{font-size:14px}}
@@ -113,7 +122,21 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);display
    <a href="https://github.com/lanoixdesign/autonomous-agent/releases/latest/download/AutonomousAgent-macos-intel.zip" data-t="macIntel">Mac Intel</a>·
    <a href="https://github.com/lanoixdesign/autonomous-agent/releases/latest/download/AutonomousAgent-windows-x64.exe">Windows</a>·
    <a href="https://github.com/lanoixdesign/autonomous-agent/releases/latest" data-t="allFiles">tous les fichiers</a></p>
+  <p class="miniai" id="miniai" data-t-html="miniAiNote"><b>Mini-IA d'orchestration (facultative) :</b> fournie avec le modèle Ministral 3 3B, elle utilise environ 2,6 Go de mémoire quand elle tourne. CPU seulement, pas de carte graphique. Il faut 6 Go de RAM au minimum (8 conseillés), 4 cœurs ou plus, Windows 64 bits ou macOS 13.3 ou plus récent. Si ton ordinateur ne remplit pas ces conditions, la mini-IA n'est simplement pas disponible et l'appli utilise ton modèle habituel.</p>
  </div>
+
+<section class="req" aria-labelledby="req">
+ <h2 id="req" data-t="reqTitle">Exigences requises pour la mini-IA locale (Ministral 3 3B)</h2>
+ <p data-t="reqIntro">La mini-IA locale est facultative et désactivée par défaut. Ces exigences ne concernent que la mini-IA : sans elle, l'appli fonctionne aussi sur des ordinateurs plus anciens.</p>
+ <ul>
+  <li><b data-t="reqRamT">Mémoire (RAM) :</b> <span data-t="reqRam">6 Go au minimum, 8 Go conseillés.</span></li>
+  <li><b data-t="reqCpuT">Processeur :</b> <span data-t="reqCpu">elle tourne uniquement sur le processeur (CPU), sans carte graphique ; 4 cœurs ou plus.</span></li>
+  <li><b data-t="reqDlT">Téléchargement :</b> <span data-t="reqDl">le modèle, 2,15 Go une seule fois (plus le moteur llama.cpp, 13 à 26 Mo). Pendant qu'elle tourne, elle utilise environ 2,6 Go de mémoire.</span></li>
+  <li><b data-t="reqOsT">Systèmes :</b> <span data-t="reqOs">Windows 64 bits, macOS 13.3 ou plus récent (puce Apple ou Intel), Linux.</span></li>
+  <li><b data-t="reqSpeedT">Vitesse :</b> <span data-t="reqSpeed">environ 10 tokens par seconde sur 4 cœurs, soit environ 2 à 7 secondes par décision.</span></li>
+ </ul>
+ <p class="small" data-t="reqNote">Si ton ordinateur ne remplit pas ces conditions, l'appli indique que la mini-IA n'est pas disponible et utilise ton modèle habituel. Le reste de l'appli continue de fonctionner.</p>
+</section>
 
 <section class="faq" aria-labelledby="faq">
  <h2 id="faq" data-t="faqTitle">Questions fréquentes</h2>
@@ -203,6 +226,15 @@ var T={
   w2:"Une fenêtre bleue « Windows a protégé votre ordinateur » s'affiche : clique « Informations complémentaires », puis « Exécuter quand même ».",
   s3t:"3. Choisis un fournisseur gratuit",s3d:"L'appli s'ouvre avec un écran de bienvenue. Tu choisis une clé gratuite chez Groq ou Gemini (sans carte bancaire), ou Ollama sur ton ordinateur. Tu peux aussi essayer d'abord sans clé.",
   groq:"Créer une clé Groq gratuite",help:"Aide pour bien démarrer",ollama:"Ma propre IA avec Ollama",versions:"Toutes les versions",privacy:"Cette page n'utilise ni cookie ni traceur.",themeDay:"Passer en mode jour",themeNight:"Passer en mode nuit",
+  miniAiNote:"<b>Mini-IA d'orchestration (facultative) :</b> fournie avec le modèle Ministral 3 3B, elle utilise environ 2,6 Go de mémoire quand elle tourne. CPU seulement, pas de carte graphique. Il faut 6 Go de RAM au minimum (8 conseillés), 4 cœurs ou plus, Windows 64 bits ou macOS 13.3 ou plus récent. Si ton ordinateur ne remplit pas ces conditions, la mini-IA n'est simplement pas disponible et l'appli utilise ton modèle habituel.",
+  reqTitle:"Exigences requises pour la mini-IA locale (Ministral 3 3B)",
+  reqIntro:"La mini-IA locale est facultative et désactivée par défaut. Ces exigences ne concernent que la mini-IA : sans elle, l'appli fonctionne aussi sur des ordinateurs plus anciens.",
+  reqRamT:"Mémoire (RAM) :",reqRam:"6 Go au minimum, 8 Go conseillés.",
+  reqCpuT:"Processeur :",reqCpu:"elle tourne uniquement sur le processeur (CPU), sans carte graphique ; 4 cœurs ou plus.",
+  reqDlT:"Téléchargement :",reqDl:"le modèle, 2,15 Go une seule fois (plus le moteur llama.cpp, 13 à 26 Mo). Pendant qu'elle tourne, elle utilise environ 2,6 Go de mémoire.",
+  reqOsT:"Systèmes :",reqOs:"Windows 64 bits, macOS 13.3 ou plus récent (puce Apple ou Intel), Linux.",
+  reqSpeedT:"Vitesse :",reqSpeed:"environ 10 tokens par seconde sur 4 cœurs, soit environ 2 à 7 secondes par décision.",
+  reqNote:"Si ton ordinateur ne remplit pas ces conditions, l'appli indique que la mini-IA n'est pas disponible et utilise ton modèle habituel. Le reste de l'appli continue de fonctionner.",
   faqTitle:"Questions fréquentes",
   faq1q:"C'est quoi, Autonomous Agent ?",faq1a:"Une app gratuite pour Mac et Windows : un assistant IA qui agit sur ton ordinateur, pas juste un chat.",
   faq2q:"Tu as créé une intelligence artificielle ?",faq2a:"Non 🙂 L'IA, ce sont des modèles qui existent déjà (Gemini, OpenAI, etc.). Moi, j'ai construit l'« agent » autour : ce qui lui permet d'agir pour toi.",
@@ -233,6 +265,15 @@ var T={
   w2:"A blue “Windows protected your PC” window appears: click “More info”, then “Run anyway”.",
   s3t:"3. Choose a free provider",s3d:"The app opens with a welcome screen. You pick a free Groq or Gemini key (no card needed), or Ollama on your computer. You can also try it first without a key.",
   groq:"Create a free Groq key",help:"Getting started help",ollama:"My own AI with Ollama",versions:"All versions",privacy:"This page uses no cookies and no trackers.",themeDay:"Switch to light mode",themeNight:"Switch to dark mode",
+  miniAiNote:"<b>Orchestration mini-AI (optional):</b> ships with the Ministral 3 3B model and uses about 2.6 GB of memory while running. CPU only, no GPU required. Needs 6 GB of RAM minimum (8 recommended), 4 cores or more, 64-bit Windows or macOS 13.3 or newer. If your computer doesn't meet these, the mini-AI is simply unavailable and the app uses your usual model.",
+  reqTitle:"System requirements for the local mini-AI (Ministral 3 3B)",
+  reqIntro:"The local mini-AI is optional and off by default. These requirements are only for the mini-AI: without it, the app also works on older computers.",
+  reqRamT:"Memory (RAM):",reqRam:"6 GB minimum, 8 GB recommended.",
+  reqCpuT:"Processor:",reqCpu:"it runs on the CPU only, no graphics card needed; 4 cores or more.",
+  reqDlT:"Download:",reqDl:"the model, 2.15 GB once (plus the llama.cpp engine, 13–26 MB). While it runs, it uses about 2.6 GB of memory.",
+  reqOsT:"Systems:",reqOs:"64-bit Windows, macOS 13.3 or newer (Apple Silicon or Intel), Linux.",
+  reqSpeedT:"Speed:",reqSpeed:"about 10 tokens per second on 4 cores, so about 2–7 seconds per decision.",
+  reqNote:"If your computer doesn't meet these requirements, the app says the mini-AI isn't available and uses your usual model. The rest of the app keeps working.",
   faqTitle:"Frequently asked questions",
   faq1q:"What is Autonomous Agent?",faq1a:"A free app for Mac and Windows: an AI assistant that acts on your computer, not just a chat.",
   faq2q:"Did you create an artificial intelligence?",faq2a:"No 🙂 The AI is made of models that already exist (Gemini, OpenAI, and others). What I built is the “agent” around them: the part that lets it act for you.",
