@@ -760,7 +760,7 @@ export class CommunityHub {
       skillsLib.reload();
       const sk = skillsLib.listDetailed().find((s) => s.name === cleanId);
       if (!sk) throw new Error('Skill introuvable: ' + cleanId);
-      const instructions = fs.existsSync(sk.path) ? fs.readFileSync(sk.path, 'utf-8') : '';
+      const instructions = skillsLib.raw ? skillsLib.raw(cleanId) : fs.existsSync(sk.path) ? fs.readFileSync(sk.path, 'utf-8') : '';
       payload = {
         id: cleanId,
         type: 'skill',

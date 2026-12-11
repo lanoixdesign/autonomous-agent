@@ -33,7 +33,7 @@ description: One sentence saying when to use it.
 1. ...
 ```
 
-Skills are looked up in `<workspace>/skills`, `<state-dir>/skills`, then the repository's `skills/`.
+Skills are looked up in `<workspace>/skills`, `<state-dir>/skills`, the repository's `skills/`, then the **built-in skills** embedded in the program (`src/builtin-skills.ts`, generated from `skills/` by `bun run skills:export`): the installed desktop app has no `skills/` folder, and a skill of the same name in your workspace always wins.
 
 ---
 
@@ -68,4 +68,4 @@ description: Une phrase qui dit quand l'utiliser.
 1. ...
 ```
 
-Recherche dans `<workspace>/skills`, `<state-dir>/skills`, puis `skills/` du dépôt.
+Recherche dans `<workspace>/skills`, `<state-dir>/skills`, `skills/` du dépôt, puis les **compétences intégrées** au programme (`src/builtin-skills.ts`, générées depuis `skills/` par `bun run skills:export`) : l'app de bureau installée n'a pas de dossier `skills/`, et une compétence du même nom dans ton espace de travail gagne toujours.

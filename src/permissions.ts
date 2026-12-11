@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Category, Mode } from './types.js';
+import { whatsappViolation } from './whatsapp-guard.js';
 
 export const MODES: Mode[] = ['allow', 'ask', 'deny'];
 export const CATEGORIES: Category[] = ['read', 'write', 'execute', 'network', 'send', 'spend', 'delegate'];
@@ -183,6 +184,8 @@ export class Permissions {
       }
     } else if (subject !== undefined && subjectKind === 'command') {
       const cmd = subject.trim().replace(/\s+/g, ' ');
+      const waDenied = whatsappViolation(cmd);
+      if (waDenied) return { mode: 'deny', reason: 'WhatsApp CLI: only read-only subcommands are allowed for the assistant' };
       const denyHit = this.commandDeny.find((pat) => fnmatchCase(cmd, pat));
       if (denyHit) return { mode: 'deny', reason: `command matches deny pattern '${denyHit}'` };
       const hasMeta = [...subject].some((c) => SHELL_META.has(c));

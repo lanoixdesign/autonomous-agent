@@ -15,6 +15,7 @@ import {
 import { safeFetch } from './netguard.js';
 import { matchPath } from './permissions.js';
 import { redactText, scrubbedEnv } from './redact.js';
+import { allowListPreflight, allowListRefusal, missingAccountRefusal, isSandboxWhatsappRead, whatsappViolation } from './whatsapp-guard.js';
 import type {
   MemoryConversationIndex,
   MemoryEntry,
@@ -379,10 +380,13 @@ export function parseSkillFile(text: string): { meta: Record<string, string>; bo
 
 export class FileSkillLibrary implements SkillLibrary {
   dirs: Array<{ dir: string; source: string }>;
-  skills = new Map<string, SkillInfo & { readBody: () => string }>();
+  /** Skills shipped inside the program (src/builtin-skills.ts): the installed desktop app has no skills/ folder. */
+  builtins: Record<string, string>;
+  skills = new Map<string, SkillInfo & { readBody: () => string; readRaw: () => string }>();
 
-  constructor(dirs: Array<{ dir: string; source: string }>) {
+  constructor(dirs: Array<{ dir: string; source: string }>, builtins: Record<string, string> = {}) {
     this.dirs = dirs;
+    this.builtins = builtins;
     this.reload();
   }
 
@@ -409,9 +413,31 @@ export class FileSkillLibrary implements SkillLibrary {
           source,
           path: skillFile,
           readBody: () => parseSkillFile(fs.readFileSync(skillFile, 'utf-8')).body,
+          readRaw: () => fs.readFileSync(skillFile, 'utf-8'),
         });
       }
     }
+    // Built-in skills come last: a skill of the same name in the workspace, the data folder or skills/ wins.
+    for (const [sub, raw] of Object.entries(this.builtins).sort(([a], [b]) => a.localeCompare(b))) {
+      const { meta } = parseSkillFile(raw);
+      const name = meta.name || sub;
+      if (!SKILL_NAME_RE.test(name) || !meta.description || this.skills.has(name)) continue;
+      this.skills.set(name, {
+        name,
+        description: meta.description,
+        source: 'builtin',
+        path: `builtin:${name}/SKILL.md`,
+        readBody: () => parseSkillFile(raw).body,
+        readRaw: () => raw,
+      });
+    }
+  }
+
+  /** The whole SKILL.md (frontmatter included), from disk or from the built-in copy. */
+  raw(name: string): string {
+    const sk = this.skills.get(name);
+    if (!sk) throw new Error(`unknown skill '${name}'`);
+    return sk.readRaw();
   }
 
   listDetailed(): SkillInfo[] {
@@ -490,13 +516,16 @@ const SANDBOX_ALLOWED_CMDS = new Set([
 ]);
 
 function runShell(ctx: ToolContext, cmd: string, timeoutSec: number): Promise<string> {
+  // WhatsApp CLI: only its read-only subcommands, in every mode (see whatsapp-guard.ts).
+  const waDenied = whatsappViolation(cmd);
+  if (waDenied) throw new ToolError(waDenied);
   if (ctx.sandboxOn()) {
     const trimmed = cmd.trim();
     if (!trimmed || /[;|&<>`$()\n\r]/.test(trimmed)) {
       throw new ToolError('sandbox: shell chaining, pipes, and redirections are blocked');
     }
     const exe = trimmed.split(/\s+/)[0];
-    if (!SANDBOX_ALLOWED_CMDS.has(exe)) {
+    if (!SANDBOX_ALLOWED_CMDS.has(exe) && !isSandboxWhatsappRead(trimmed)) {
       throw new ToolError(`sandbox: command '${exe}' is not in the allowlist`);
     }
   }
@@ -754,7 +783,20 @@ export function defaultTools(): ToolDef[] {
         },
         required: ['command'],
       },
-      execute: (ctx, a) => runShell(ctx, String(a.command || ''), Number(a.timeout || ctx.shellTimeout)),
+      execute: async (ctx, a) => {
+        const command = String(a.command || '');
+        const timeout = Number(a.timeout || ctx.shellTimeout);
+        // Reading WhatsApp chats needs an allow list: otherwise every chat would be visible.
+        const pre = allowListPreflight(command);
+        if (pre && pre.missingAccount) throw new ToolError(missingAccountRefusal(pre.account));
+        if (pre && !whatsappViolation(command)) {
+          const status = await runShell(ctx, pre.statusCommand, Math.min(timeout, 60));
+          const body = status.replace(/^exit=\d+\n?/, '');
+          const refused = allowListRefusal(body.split('\n[stderr]')[0], pre.account);
+          if (refused) throw new ToolError(refused);
+        }
+        return runShell(ctx, command, timeout);
+      },
     },
     {
       name: 'web_fetch',

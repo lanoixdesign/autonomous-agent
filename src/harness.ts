@@ -42,6 +42,7 @@ import {
   toolsForAllowlist,
   ToolError,
 } from './tools.js';
+import { BUILTIN_SKILLS } from './builtin-skills.js';
 import type { AgentNodeInfo, IDCConfigData, TaskEvent, UsageCounters } from './types.js';
 import { detectLang, hasEnKey, normalizeLang, t } from './ui/render.js';
 import { type AppControl, APP_VERSION } from './userconfig.js';
@@ -1046,7 +1047,7 @@ export class Harness {
       { dir: path.join(this.workspace, 'skills'), source: 'workspace' },
       { dir: path.join(this.stateDir, 'skills'), source: 'state' },
       { dir: repoSkills, source: 'repo' },
-    ]);
+    ], BUILTIN_SKILLS);
     this.todos = new TodoStore(this.workspace);
     this.bricks = new BrickLibrary(this.workspace);
     this.community = new CommunityHub(this.workspace, this.stateDir);
