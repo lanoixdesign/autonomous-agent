@@ -1,4 +1,5 @@
 import rawAssets from './assets.json' with { type: 'json' };
+import { renderWhatsappPage, whatsappSettingsCard } from './whatsapp-page.js';
 
 const assets = rawAssets as {
   pages: Record<string, string>;
@@ -77,6 +78,10 @@ export function renderPage(
   out = out.replace('width=device-width, initial-scale=1', 'width=device-width, initial-scale=1, viewport-fit=cover');
   out = out.replace('</script></body></html>', `${assets.pwa.REGISTER_JS}\n</script></body></html>`);
   out = out.replace('</head>', `<style>${assets.theme.CALM_CSS}${assets.theme.SIMPLE_CSS}</style></head>`);
+  if (pageName === 'settings') {
+    // WhatsApp card (links to /whatsapp). Added here rather than by editing the generated assets.json blob.
+    out = out.replace(SETTINGS_WA_ANCHOR, whatsappSettingsCard(normalizeLang(lang || defaultLang)) + SETTINGS_WA_ANCHOR);
+  }
   if (lang) {
     out = out.replace('<html lang="en">', `<html lang="${normalizeLang(lang)}">`);
   }
@@ -118,4 +123,25 @@ export function getPwaAsset(reqPath: string): { ctype: string; body: Buffer | st
     return { ctype: 'image/png', body: iconPng(sizes[reqPath]), cache: 'max-age=86400' };
   }
   return null;
+}
+
+/** Stable anchor in the Settings page: the WhatsApp card goes just before the Telegram card. */
+export const SETTINGS_WA_ANCHOR = '<section id="telegram" class="card">';
+
+/** Settings → WhatsApp page (standalone module, same theme as the other pages). */
+export function renderWhatsapp(lang?: string | null, defaultLang?: string | null, theme?: string | null, ui?: string | null): string {
+  const safeTheme = theme === 'auto' || theme === 'light' || theme === 'dark' ? theme : 'auto';
+  let th = assets.theme.THEME_HEAD.replace('"__THEME_DEFAULT__"', JSON.stringify(safeTheme));
+  th += `<script>document.documentElement.setAttribute("data-ui","${ui === 'expert' ? 'expert' : 'simple'}");</script>`;
+  // Base styles (colours, cards, buttons) read from the Settings page's own <style>, so both pages stay alike.
+  return renderWhatsappPage(normalizeLang(lang || defaultLang), th, settingsBaseCss() + assets.theme.CALM_CSS + assets.theme.SIMPLE_CSS);
+}
+
+let baseCss: string | null = null;
+function settingsBaseCss(): string {
+  if (baseCss === null) {
+    const m = /<style>([\s\S]*?)<\/style>/.exec(assets.pages.settings || '');
+    baseCss = m ? m[1] : '';
+  }
+  return baseCss;
 }

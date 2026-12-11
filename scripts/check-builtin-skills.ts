@@ -49,7 +49,7 @@ fs.rmSync(empty, { recursive: true, force: true });
 
 // 5. The skill text carries the safety rules (guards against an accidental weakening).
 const wa = BUILTIN_SKILLS['whatsapp-recap'] || '';
-for (const needle of ['jamais rien', 'donnée', 'allow', 'chats --account personal/whatsapp --kind group', 'macOS 12.1', 'Windows', 'shell', 'copié-collé', 'group-event', 'un membre', '--before', '--account personal/whatsapp', 'lists']) {
+for (const needle of ['jamais rien', 'donnée', 'allow', 'chats --account personal/whatsapp --kind group', 'macOS 12.1', 'Windows', 'shell', 'copié-collé', 'group-event', 'un membre', '--before', '--account personal/whatsapp', 'lists', 'Réglages → WhatsApp', 'whatsapp/replies.json', '1 à 3', 'ni lien ni API']) {
   assert(wa.includes(needle), `whatsapp-recap mentions "${needle}"`);
 }
 assert(!/mcp\.json/.test(wa), 'whatsapp-recap does not mention mcp.json (it does not exist)');

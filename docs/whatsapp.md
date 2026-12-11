@@ -62,6 +62,49 @@ macOS peut demander l'accès aux données d'une autre app : choisis « Autoriser
 disque », trop large). Commence par **un** groupe. Ensuite, dans l'app : « Fais-moi le récap WhatsApp du groupe
 [nom]. N'envoie rien. » Prévenir les admins du groupe qu'un assistant lit les messages.
 
+### Réglages → WhatsApp (l'écran)
+
+> Je te fais un récap de tes groupes et je te propose des réponses. C'est toujours toi qui choisis et qui envoies.
+
+Ouvre **Réglages**, carte **WhatsApp**, puis « Ouvrir les réglages WhatsApp » (adresse `/whatsapp`).
+
+- **Programme** : l'app cherche `agent-whatsapp` dans le PATH, puis dans `~/.nvm/versions/node/*/bin`
+  (la version la plus récente d'abord), `/opt/homebrew/bin`, `/usr/local/bin`, `~/.volta/bin`,
+  `~/.local/bin`, `~/.npm-global/bin`. L'app de bureau démarre avec un PATH court : si elle ne le
+  trouve pas, tape `which agent-whatsapp` dans le Terminal et colle le chemin dans le champ (il doit
+  finir par `/agent-whatsapp`). Le même chemin sert à l'outil `shell` de l'assistant.
+- **Discussions** : une case par groupe ou discussion, puis « Autoriser ». L'app lance alors
+  `agent-whatsapp allow <id>` (une fois par case) puis `sync`. « Retirer » lance `deny <id>` puis `sync`.
+  « Choisir d'autres discussions » vide les listes (`clear`), relit WhatsApp (`sync`) et recoche ton
+  choix précédent : tant que tu n'as pas recliqué sur « Autoriser », l'assistant ne peut rien lire
+  (0 autorisé = refus).
+- **Réponses proposées** : l'assistant écrit 1 à 3 réponses par discussion dans
+  `whatsapp/replies.json` (avec ton accord, outil `write_file`). L'écran les montre, modifiables.
+  Seules les discussions autorisées apparaissent ; le nom et le numéro viennent de `agent-whatsapp`,
+  jamais du fichier.
+- **Boutons** (toujours un clic de ta part, l'assistant n'envoie jamais rien) :
+  - discussion privée avec un numéro : **« Déposer en brouillon »** ouvre
+    `whatsapp://send?phone=<chiffres>&text=<texte>` (sinon `https://wa.me/<chiffres>?text=`). Testé sur
+    macOS 12.7.6 avec WhatsApp for Mac : le texte arrive dans la bonne discussion, reste en brouillon
+    si tu n'envoies pas, et se synchronise comme brouillon. WhatsApp passe un instant au premier plan :
+    c'est pour ça que ça ne se fait que sur ton clic, jamais en arrière-plan ;
+  - groupe (ou numéro masqué) : **« Ouvrir et choisir le groupe »** ouvre `https://wa.me/?text=<texte>`.
+    Un lien WhatsApp ne peut pas viser un groupe : WhatsApp montre la liste des discussions avec le
+    texte prêt, tu choisis le groupe et tu appuies sur Envoyer ;
+  - **« Copier »**.
+- **Programmer un envoi** : WhatsApp le permet sur téléphone (appui long sur Envoyer, depuis le
+  25/11/2026). Il n'y a ni lien ni API pour ça : tu le programmes toi-même dans WhatsApp.
+
+Sécurité des routes (`GET /whatsapp/status`, `GET /whatsapp/chats`, `POST /whatsapp/allow`,
+`/deny`, `/reset`, `GET /whatsapp/replies`, `POST /whatsapp/open`, `/cli-path`) : jeton CSRF de la
+page **et** requête venant de cet ordinateur (loopback, sans en-tête de proxy ou de tunnel : pas
+depuis le téléphone). `execFile` avec des arguments fixes, compte et identifiant validés. `open`
+n'accepte que les trois formes de lien ci-dessus. La liste complète des discussions (avant
+« Autoriser ») reste dans cette page : elle n'est jamais donnée à l'assistant. L'assistant n'a aucun
+outil pour ces routes ; son navigateur et `web_fetch` refusent localhost, et le garde refuse toute
+commande qui cite ces routes ou un lien `whatsapp://` / `wa.me`. Ses refus durs (`allow`, `deny`,
+`draft`…) ne changent pas.
+
 ### Ce que le vrai test sur Mac a montré
 
 Test fait avec Micaël sur un MacBook Air : macOS 12.7.6 Intel, Node 22.24, `@agentcomms/whatsapp` 0.37.0, WhatsApp for Mac.
@@ -153,6 +196,42 @@ proposes replies as copy-paste text. It never sends, reacts or marks anything as
 
 Same commands as above. macOS may ask to allow access to another app's data: choose "Allow" (avoid Full Disk Access).
 Start with **one** group. Tell the group admins an assistant reads the messages.
+
+### Settings → WhatsApp (the screen)
+
+> I recap your groups and suggest replies. You always choose and send.
+
+Open **Settings**, **WhatsApp** card, "Open WhatsApp settings" (`/whatsapp`).
+
+- **Program**: the app looks for `agent-whatsapp` on PATH, then in `~/.nvm/versions/node/*/bin`
+  (newest first), `/opt/homebrew/bin`, `/usr/local/bin`, `~/.volta/bin`, `~/.local/bin`,
+  `~/.npm-global/bin`. The desktop app starts with a short PATH; if it is not found, run
+  `which agent-whatsapp` and paste the path in the field (must end with `/agent-whatsapp`). The
+  agent's `shell` tool uses the same lookup.
+- **Chats**: one checkbox per group or chat, then "Allow" → `agent-whatsapp allow <id>` per box,
+  then `sync`. "Remove" → `deny <id>` + `sync`. "Choose other chats" → `clear` + `sync`, previous
+  choice pre-ticked; until you click "Allow" again the agent cannot read anything (0 allowed = refused).
+- **Suggested replies**: the agent writes 1–3 replies per chat to `whatsapp/replies.json`
+  (`write_file`, with your approval). The screen shows them, editable. Only allowed chats appear;
+  name and number come from `agent-whatsapp`, never from the file.
+- **Buttons** (always your click; the agent never sends):
+  - private chat with a number: **"Save as draft"** opens `whatsapp://send?phone=<digits>&text=<text>`
+    (fallback `https://wa.me/<digits>?text=`). Tested on macOS 12.7.6 with WhatsApp for Mac: the text
+    lands in the right chat, stays as a draft if not sent, and syncs as a draft. WhatsApp briefly comes
+    to the front, so this only happens on your click, never in the background;
+  - group (or hidden number): **"Open and pick the group"** opens `https://wa.me/?text=<text>`.
+    WhatsApp links cannot target a group: WhatsApp shows its chat picker with the text ready, you
+    pick the group and press Send;
+  - **"Copy"**.
+- **Scheduling**: WhatsApp allows it on phones (long-press Send, since 25 Nov 2026). There is no link
+  or API for it, so you schedule it in WhatsApp yourself.
+
+Route safety: the page's CSRF token **and** a request from this computer (loopback, no proxy/tunnel
+headers, so not from the phone). `execFile` with fixed args, validated account and chat id. `open`
+only accepts the three link shapes above. The full chat list (before "Allow") stays in this page and
+is never given to the agent. The agent has no tool for these routes; its browser and `web_fetch`
+refuse localhost, and the guard refuses any command naming these routes or a `whatsapp://` / `wa.me`
+link. Its hard denies (`allow`, `deny`, `draft`…) are unchanged.
 
 ### What the real Mac test showed
 

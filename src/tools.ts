@@ -15,6 +15,7 @@ import {
 import { safeFetch } from './netguard.js';
 import { matchPath } from './permissions.js';
 import { redactText, scrubbedEnv } from './redact.js';
+import { shellPathForWhatsapp } from './whatsapp-cli.js';
 import { allowListPreflight, allowListRefusal, missingAccountRefusal, isSandboxWhatsappRead, whatsappViolation } from './whatsapp-guard.js';
 import type {
   MemoryConversationIndex,
@@ -531,7 +532,13 @@ function runShell(ctx: ToolContext, cmd: string, timeoutSec: number): Promise<st
   }
   const timeout = Math.min(Math.max(1, timeoutSec), 600) * 1000;
   return new Promise((resolve, reject) => {
-    exec(cmd, { cwd: ctx.workspace, timeout, env: scrubbedEnv(), maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+    const env = scrubbedEnv();
+    // The desktop app starts with a short PATH: find agent-whatsapp in nvm/Homebrew folders too (see whatsapp-cli.ts).
+    if (/\bagent-whatsapp\b/.test(cmd)) {
+      const p = shellPathForWhatsapp(env.PATH || '');
+      if (p) env.PATH = p;
+    }
+    exec(cmd, { cwd: ctx.workspace, timeout, env, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       if (err && (err as any).killed) {
         reject(new ToolError(`timeout after ${timeout / 1000}s`));
         return;

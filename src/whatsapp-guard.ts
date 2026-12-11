@@ -59,9 +59,9 @@ function isProgram(tok: string): boolean {
 function refusal(reason: string): string {
   return (
     `REFUSÉ : ${reason} Seules les commandes de lecture « agent-whatsapp ${WHATSAPP_READ_SUBCOMMANDS.join(' / ')} » sont permises à l'assistant. ` +
-    `Les autres (add, allow, deny, clear, remove, draft, approve, mcp) sont réservées à l'utilisateur, dans son propre terminal. ` +
+    `Les autres (add, allow, deny, clear, remove, draft, approve, mcp) sont réservées à l'utilisateur (Réglages → WhatsApp, ou son propre terminal). ` +
     `/ REFUSED: ${reason} Only the read-only commands agent-whatsapp ${WHATSAPP_READ_SUBCOMMANDS.join('/')} are allowed for the assistant; ` +
-    `the others are the user's own, in their own terminal. Do not retry in another form.`
+    `the others are the user's own (Settings → WhatsApp, or their own terminal). Do not retry in another form.`
   );
 }
 
@@ -78,7 +78,18 @@ function invocations(tokens: string[]): Array<{ index: number; program: string; 
  * Null when the command may run, else a refusal message (FR + EN). Every mention of the WhatsApp CLI in the line is
  * checked, wherever it sits (`bash -c '…'`, `npx -y @agentcomms/whatsapp …`, a path to cli.mjs).
  */
+/** The Settings → WhatsApp routes: clicked by the person in the page, never called by the assistant. */
+const SCREEN_ROUTE_RE = /\/whatsapp\/(chats|allow|deny|reset|open|cli-path|replies|status)\b/i;
+/** Links that put a message in WhatsApp's compose box: only the person opens them, with the buttons of the page. */
+const COMPOSE_LINK_RE = /whatsapp:\/\/|\bwa\.me\/|api\.whatsapp\.com\/send|web\.whatsapp\.com\/send/i;
+
 export function whatsappViolation(cmd: string): string | null {
+  if (SCREEN_ROUTE_RE.test(cmd)) {
+    return refusal("les réglages WhatsApp de l'application (autoriser, retirer, ouvrir WhatsApp) se font à la main dans Réglages → WhatsApp.");
+  }
+  if (COMPOSE_LINK_RE.test(cmd)) {
+    return refusal("l'assistant n'ouvre pas WhatsApp et ne prépare pas d'envoi : la personne utilise les boutons de Réglages → WhatsApp.");
+  }
   const tokens = whatsappTokens(cmd);
   for (const inv of invocations(tokens)) {
     if (CORE_RE.test(inv.program) || /@agentcomms\/core/i.test(inv.program)) {
