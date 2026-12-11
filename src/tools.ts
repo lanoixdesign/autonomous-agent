@@ -15,7 +15,7 @@ import {
 import { safeFetch } from './netguard.js';
 import { matchPath } from './permissions.js';
 import { redactText, scrubbedEnv } from './redact.js';
-import { allowListPreflight, allowListRefusal, isSandboxWhatsappRead, whatsappViolation } from './whatsapp-guard.js';
+import { allowListPreflight, allowListRefusal, missingAccountRefusal, isSandboxWhatsappRead, whatsappViolation } from './whatsapp-guard.js';
 import type {
   MemoryConversationIndex,
   MemoryEntry,
@@ -788,6 +788,7 @@ export function defaultTools(): ToolDef[] {
         const timeout = Number(a.timeout || ctx.shellTimeout);
         // Reading WhatsApp chats needs an allow list: otherwise every chat would be visible.
         const pre = allowListPreflight(command);
+        if (pre && pre.missingAccount) throw new ToolError(missingAccountRefusal(pre.account));
         if (pre && !whatsappViolation(command)) {
           const status = await runShell(ctx, pre.statusCommand, Math.min(timeout, 60));
           const body = status.replace(/^exit=\d+\n?/, '');

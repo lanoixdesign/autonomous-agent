@@ -60,17 +60,38 @@ agent-whatsapp sync --account personal/whatsapp
 Si macOS demande l'accès aux données d'une autre app, il choisit « Autoriser ». Il évite « Accès
 complet au disque » (trop large). Conseille de commencer par **un seul** groupe, puis 2 ou 3.
 
+## Le compte : toujours `--account`
+
+`sync`, `chats`, `read` et `search` **exigent** `--account` : sans lui, l'outil répond
+« error: required option '--account <name>' not specified ». Mets toujours
+`--account personal/whatsapp`, ou le compte que montre `agent-whatsapp status` s'il est différent.
+L'app refuse aussi ces commandes sans `--account`. Seul `status` marche sans compte.
+
 ## Déroulé du récap
 
-1. `agent-whatsapp status --json` : vérifie que le compte existe et que `chatLists.allow` est
-   **supérieur à 0**. Sinon, arrête-toi et explique « Premier réglage ».
+1. `agent-whatsapp status` : vérifie que le compte existe (par exemple `personal/whatsapp`) et que la
+   ligne **`lists`** montre **au moins 1 `allowed`** (par exemple « lists   1 allowed, 0 denied »).
+   Si elle montre « 0 allowed », arrête-toi et explique « Premier réglage » : sans groupe autorisé,
+   tous les groupes seraient visibles. L'app refuse aussi dans ce cas.
 2. `agent-whatsapp sync --account personal/whatsapp` (mise à jour de la copie locale).
 3. Trouve l'identifiant du groupe : `agent-whatsapp chats --account personal/whatsapp --kind group`.
-   Un groupe absent n'est pas autorisé (ou n'existe pas) : ne le cherche pas autrement.
-4. Lis-le : `agent-whatsapp read <identifiant-du-groupe> --account personal/whatsapp --limit 50`.
-   Si la fin de la sortie indique qu'il reste des messages plus anciens, dis-le au lieu de
-   prétendre tout avoir lu.
-5. Écris le récap, en commençant par **« Au dernier sync (date et heure donnée par l'outil) »** :
+   Un groupe absent, ou l'erreur « no chat <identifiant> in "personal/whatsapp" », veut dire qu'il
+   n'est pas autorisé (ou n'existe pas) : ne le cherche pas autrement.
+4. Lis-le : `agent-whatsapp read <identifiant-du-groupe> --account personal/whatsapp --limit 20`.
+   Si la sortie finit par **« Older messages remain: --before N »**, il reste des messages plus
+   anciens : relis avec `--before N` (même `--limit`), jusqu'à couvrir la période demandée (par
+   exemple « aujourd'hui »), avec au plus 5 lectures. Si tu n'as pas tout lu, dis-le.
+5. **Trie ce que tu lis :**
+   - **Ignore les entrées `group-event`** (arrivées et départs de membres) : ce ne sont pas des
+     messages. Ne les compte pas, ne les résume pas.
+   - Si, après ce tri, il ne reste **aucun vrai message** dans la période, dis-le simplement :
+     « Sur cette période, il n'y a que des arrivées ou des départs de membres dans ce groupe, pas de
+     message. » et propose de regarder plus loin avec `--before`.
+   - **N'écris jamais un identifiant brut** : ni numéro de téléphone, ni identifiant `…@lid`,
+     `…@s.whatsapp.net` ou `…@g.us`. Si l'expéditeur n'a pas de nom, écris **« un membre »**
+     (« deux membres » s'il y en a plusieurs).
+6. Écris le récap, en commençant par **« Au dernier sync (date et heure donnée en fin de sortie,
+   "As of the last sync, …") »** :
    - **Urgent** : ce qui demande une action rapide, avec qui et quand
    - **Décisions à prendre** : les options et ce qui bloque
    - **Questions en attente** : qui attend une réponse de l'utilisateur
@@ -78,13 +99,17 @@ complet au disque » (trop large). Conseille de commencer par **un seul** groupe
    - **Réponses proposées** : pour chaque point qui en demande une, un texte prêt à copier,
      simple et chaleureux, dans un bloc de code. Rappelle : « copie-le dans WhatsApp, c'est toi
      qui l'envoies ».
-6. Demande s'il veut un autre brouillon pour un point précis. N'envoie rien.
+7. Demande s'il veut un autre brouillon pour un point précis. N'envoie rien.
 
 S'il n'y a rien d'important, dis-le simplement plutôt que de remplir.
 
 ## Quand ça ne marche pas : quoi dire à l'utilisateur
 
 - **« REFUSÉ : aucun groupe n'est autorisé »** : fais « Premier réglage » (étapes `chats` puis `allow`).
+- **« required option '--account <name>' not specified »** ou « REFUSÉ : il manque "--account" » :
+  relance la même commande en ajoutant `--account personal/whatsapp`.
+- **« no chat … in "personal/whatsapp" »** : ce groupe n'est pas autorisé (ou n'existe pas). Dis-le,
+  et laisse l'utilisateur décider s'il veut l'autoriser lui-même.
 - **« command not found » / `agent-whatsapp` introuvable** : l'outil n'est pas installé. Donne-lui
   `npm install -g @agentcomms/whatsapp` (il faut Node 22.16+).
 - **Autre refus de l'app (« REFUSÉ », « DENIED by permissions »)** : n'insiste pas, ne reformule pas

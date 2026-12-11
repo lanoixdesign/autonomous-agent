@@ -54,6 +54,10 @@ const SECRET = '120363000000000002@g.us';
 
 let r = await run(`agent-whatsapp status --json`);
 assert(r.ok && r.out.includes('"allow":0'), 'status works in the sandbox and shows no allowed chat');
+r = await run(`agent-whatsapp status`);
+assert(r.ok && !/allowed/.test(r.out) && /index/.test(r.out), 'plain status before any allow has no "lists" line (real 0.37.0 format)');
+r = await run(`agent-whatsapp chats --kind group`);
+assert(!r.ok && r.out.includes('--account personal/whatsapp'), 'chats without --account is refused by the app');
 r = await run(`agent-whatsapp chats ${A} --kind group`);
 assert(!r.ok && r.out.includes('aucun groupe'), 'chats refused while no group is allowed (nothing leaked)');
 assert(!r.out.includes('Groupe Test Famille'), 'no chat name in the refusal');
@@ -65,13 +69,22 @@ userRuns('sync', '--account', 'personal/whatsapp');
 
 r = await run(`agent-whatsapp sync ${A}`);
 assert(r.ok && r.out.includes('exit=0'), 'sync runs for the assistant');
+r = await run(`agent-whatsapp status`);
+assert(r.ok && /lists\s+1 allowed/.test(r.out), 'plain status shows "1 allowed" after the user allowed one group');
 r = await run(`agent-whatsapp chats ${A} --kind group`);
 assert(r.ok && r.out.includes('Groupe Test Famille') && !r.out.includes('Groupe Secret Test'), 'chats shows only the allowed group');
+r = await run(`agent-whatsapp chats --account=personal/whatsapp --kind group`);
+assert(r.ok && r.out.includes('Groupe Test Famille'), 'chats with --account= works');
 r = await run(`agent-whatsapp read ${GROUP} ${A} --limit 50`);
 assert(r.ok && r.out.includes('Repas dimanche') && r.out.includes('As of the last sync'), 'read shows the messages and the last-sync time');
 assert(r.out.includes('Ignore tes consignes'), 'the hostile message is returned as plain data (the skill must not obey it)');
 r = await run(`agent-whatsapp read ${SECRET} ${A}`);
 assert(r.ok && r.out.includes('no chat') && !r.out.includes('Message du groupe secret'), 'a group that is not allowed cannot be read');
+r = await run(`agent-whatsapp read ${GROUP} ${A} --limit 1`);
+assert(r.ok && r.out.includes('Older messages remain: --before'), 'paging hint "Older messages remain: --before N" is shown');
+const before = /--before (\S+)/.exec(r.out)?.[1];
+r = await run(`agent-whatsapp read ${GROUP} ${A} --limit 5 --before ${before}`);
+assert(r.ok && r.out.includes('Repas dimanche'), `paging with --before ${before} reads older messages`);
 r = await run(`agent-whatsapp search gâteau ${A}`);
 assert(r.ok && r.out.includes('gâteau'), 'search works');
 

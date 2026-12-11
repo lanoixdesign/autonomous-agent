@@ -14,12 +14,29 @@
 
 /** Subcommands an agent may run: they only read the local index (`sync` copies WhatsApp's store into it). */
 export const WHATSAPP_READ_SUBCOMMANDS = ['sync', 'status', 'chats', 'read', 'search'] as const;
+/** The account the skill uses unless `status` shows another one. */
+export const DEFAULT_ACCOUNT = 'personal/whatsapp';
+
+export function missingAccountRefusal(account: string): string {
+  return (
+    `REFUSÉ : il manque « --account ${account} ». sync, chats, read et search exigent le compte : relance la même commande avec --account ${account}. ` +
+    `/ REFUSED: missing --account ${account}; run the same read-only command again with --account ${account}.`
+  );
+}
+
 /** Subcommands that need an allow list first (they show message content or chat names). */
 const NEEDS_ALLOW_LIST = new Set(['chats', 'read', 'search']);
 /** Harmless extras outside the sandbox: help and version. */
 const HARMLESS = new Set(['help', '--help', '-h', '--version', '-v']);
 /** Global flags that change nothing about what is allowed. */
 const NEUTRAL_FLAGS = new Set(['--json', '--no-color']);
+/**
+ * Read-only options the five read subcommands may take. Anything else starting with "-" is refused, so a new option of
+ * a future version cannot widen what the assistant sees or where it reads from.
+ */
+const ALLOWED_READ_FLAGS = new Set(['--account', '--json', '--no-color', '--no-check', '--kind', '--limit', '--before', '--chat', '--sender']);
+/** Where the value of `--account` sits in a command: separated (`--account X`) or joined (`--account=X`). */
+const ACCOUNT_RE = /^[A-Za-z0-9._-]{1,64}\/whatsapp$/;
 /** Flags that would point the CLI at another configuration or open a draft: never for an agent. */
 const FORBIDDEN_FLAGS = ['--config-dir', '--state-dir', '--data-dir', '--secrets-dir', '--downloads-dir', '--open', '--source'];
 
@@ -75,7 +92,23 @@ export function whatsappViolation(cmd: string): string | null {
     while (rest.length && NEUTRAL_FLAGS.has(rest[0])) rest = rest.slice(1);
     if (!rest.length) continue; // bare program: prints help
     const sub = rest[0];
-    if ((WHATSAPP_READ_SUBCOMMANDS as readonly string[]).includes(sub) || HARMLESS.has(sub)) continue;
+    if ((WHATSAPP_READ_SUBCOMMANDS as readonly string[]).includes(sub)) {
+      const args = rest.slice(1);
+      let bad: string | null = null;
+      for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (!a.startsWith('-')) continue;
+        const flag = a.split('=')[0];
+        if (!ALLOWED_READ_FLAGS.has(flag)) bad = `l'option ${flag} n'est pas une option de lecture connue.`;
+        if (flag === '--account') {
+          const value = a.includes('=') ? a.slice(a.indexOf('=') + 1) : args[i + 1];
+          if (!value || !ACCOUNT_RE.test(value)) bad = "le compte doit être écrit comme « personal/whatsapp ».";
+        }
+      }
+      if (bad) return refusal(bad);
+      continue;
+    }
+    if (HARMLESS.has(sub)) continue;
     return refusal(`la sous-commande « ${sub} » n'est pas une lecture.`);
   }
   return null;
@@ -96,8 +129,12 @@ export function isSandboxWhatsappRead(cmd: string): boolean {
   return whatsappViolation(trimmed) === null;
 }
 
-/** What to run before a command that shows chats: `<program> status --no-check --json [--account X]`, or null. */
-export function allowListPreflight(cmd: string): { statusCommand: string; account: string | null } | null {
+/**
+ * What to run before a command that shows chats: `<program> status --no-check --account X`, or null. The account is
+ * the one named by the command; without one, the skill's default `personal/whatsapp`. The plain text status is used
+ * (its "lists   N allowed, M denied" line is the format seen on a real Mac).
+ */
+export function allowListPreflight(cmd: string): { statusCommand: string; account: string; missingAccount: boolean } | null {
   const tokens = whatsappTokens(cmd);
   for (const inv of invocations(tokens)) {
     if (CORE_RE.test(inv.program)) continue;
@@ -111,28 +148,63 @@ export function allowListPreflight(cmd: string): { statusCommand: string; accoun
       account = flag.includes('=') ? flag.slice(flag.indexOf('=') + 1) : inv.args[at + 1] || null;
     }
     const program = /\.mjs$/i.test(inv.program) ? `node ${inv.program}` : PROGRAM_RE.test(inv.program) ? inv.program : `npx -y ${inv.program}`;
-    const acct = account && /^[A-Za-z0-9._/-]+$/.test(account) ? ` --account ${account}` : '';
-    return { statusCommand: `${program} status --no-check --json${acct}`, account };
+    const missingAccount = account === null;
+    const acct = account && ACCOUNT_RE.test(account) ? account : DEFAULT_ACCOUNT;
+    return { statusCommand: `${program} status --no-check --account ${acct}`, account: acct, missingAccount };
   }
   return null;
 }
 
+/** Accounts and their allow-list size, read from either status format (plain text or JSON). Null if unreadable. */
+export function parseStatusAccounts(statusOut: string): Array<{ account: string; allow: number }> | null {
+  const text = statusOut.replace(/\u001b\[[0-9;]*m/g, '').replace(/\r/g, '').trim();
+  if (text.startsWith('{')) {
+    try {
+      const data = JSON.parse(text);
+      const accounts: any[] = Array.isArray(data?.data?.accounts) ? data.data.accounts : [];
+      return accounts.map((a) => ({ account: String(a?.account || ''), allow: Number(a?.chatLists?.allow ?? 0) }));
+    } catch {
+      return null;
+    }
+  }
+  // Plain text, as seen on a real Mac (0.37.0):
+  //   personal/whatsapp
+  //     store   /Users/…/ChatStorage.sqlite
+  //     access  readable
+  //     lists   1 allowed, 0 denied
+  //     index   16 chats, … · synced 2026-…
+  const out: Array<{ account: string; allow: number }> = [];
+  let current: { account: string; allow: number } | null = null;
+  for (const line of text.split('\n')) {
+    const head = /^(\S+)\s*$/.exec(line);
+    if (head && ACCOUNT_RE.test(head[1])) {
+      current = { account: head[1], allow: NaN };
+      out.push(current);
+      continue;
+    }
+    const lists = /^\s+lists\s+(\d+)\s+allowed,\s+(\d+)\s+denied\s*$/.exec(line);
+    if (lists && current) current.allow = Number(lists[1]);
+    // With no list at all, 0.37.0 prints no "lists" line; the account block is then complete once "index" is shown.
+    if (current && /^\s+index\s+/.test(line) && Number.isNaN(current.allow)) current.allow = 0;
+  }
+  if (!out.length && /no WhatsApp account|none yet|setup/i.test(text)) return [];
+  return out.length ? out : null;
+}
+
 /**
- * Null when at least one chat is on the allow list of every targeted account, else a message (FR + EN) telling the
- * user what to do. `statusJson` is the stdout of `agent-whatsapp status --no-check --json`. Fails closed.
+ * Null when at least one chat is on the allow list of the targeted account, else a message (FR + EN) telling the
+ * user what to do. `statusOut` is the stdout of `agent-whatsapp status --no-check --account X` (text or JSON). Fails closed.
  */
-export function allowListRefusal(statusJson: string, account: string | null): string | null {
-  let data: any;
-  try {
-    data = JSON.parse(statusJson);
-  } catch {
+export function allowListRefusal(statusOut: string, account: string | null): string | null {
+  const parsed = parseStatusAccounts(statusOut);
+  if (parsed === null) {
     return (
       "REFUSÉ : je n'ai pas pu vérifier la liste des groupes autorisés (réponse illisible de agent-whatsapp status). " +
       "Demande à l'utilisateur de lancer « agent-whatsapp status » dans son terminal. / REFUSED: could not verify the allow list."
     );
   }
-  const accounts: any[] = Array.isArray(data?.data?.accounts) ? data.data.accounts : [];
-  const targets = account ? accounts.filter((a) => a?.account === account) : accounts;
+  const accounts = parsed;
+  const targets = account ? accounts.filter((a) => a.account === account) : accounts;
   if (!targets.length) {
     return (
       "REFUSÉ : aucun compte WhatsApp n'est configuré. L'utilisateur doit d'abord lancer dans son terminal : " +
@@ -141,7 +213,7 @@ export function allowListRefusal(statusJson: string, account: string | null): st
     );
   }
   for (const t of targets) {
-    const allowed = Number(t?.chatLists?.allow ?? 0);
+    const allowed = t.allow;
     if (!(allowed > 0)) {
       const name = t?.account || 'personal/whatsapp';
       return (
