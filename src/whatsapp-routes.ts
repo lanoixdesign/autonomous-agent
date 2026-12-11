@@ -18,6 +18,8 @@ import {
   getWhatsappCliOverride,
   isLocalRequest,
   isOpenableWhatsappLink,
+  isSameOriginRequest,
+  whatsappLinks,
   loadWhatsappSettings,
   notFoundMessage,
   openerFor,
@@ -45,6 +47,7 @@ export interface WhatsappRouteDeps {
 }
 
 const MSG = {
+  origin: { fr: "Requête refusée : elle ne vient pas de la page WhatsApp de l'application.", en: 'Request refused: it does not come from the app\'s WhatsApp page.' },
   csrf: { fr: 'Jeton de sécurité manquant ou invalide : recharge la page.', en: 'Missing or invalid security token: reload the page.' },
   local: {
     fr: "Ces réglages WhatsApp ne marchent que sur l'ordinateur où tourne l'application.",
@@ -52,6 +55,8 @@ const MSG = {
   },
   account: { fr: 'Compte invalide (attendu : personal/whatsapp).', en: 'Invalid account (expected: personal/whatsapp).' },
   chat: { fr: 'Identifiant de discussion invalide.', en: 'Invalid chat id.' },
+  text: { fr: 'Texte vide ou trop long (2000 caractères au plus).', en: 'Empty or too long text (2000 characters at most).' },
+  notAllowed: { fr: "Cette discussion n'est pas autorisée : coche-la et clique sur « Autoriser » d'abord.", en: 'This chat is not allowed: tick it and click "Allow" first.' },
   link: { fr: 'Lien WhatsApp refusé.', en: 'WhatsApp link refused.' },
   open: {
     fr: "Je n'ai pas pu ouvrir WhatsApp. Utilise « Copier » puis colle le texte dans WhatsApp.",
@@ -110,6 +115,7 @@ export function registerWhatsappRoutes(app: Express, deps: WhatsappRouteDeps): v
 
   const guard = (req: Request, res: Response, next: () => void) => {
     if (!isLocal(req)) return fail(res, 403, MSG.local, 'local_only');
+    if (!isSameOriginRequest(req.headers as any)) return fail(res, 403, MSG.origin, 'bad_origin');
     if (!deps.checkCsrf(req)) return fail(res, 403, MSG.csrf, 'csrf');
     next();
   };
@@ -235,13 +241,27 @@ export function registerWhatsappRoutes(app: Express, deps: WhatsappRouteDeps): v
     }
   });
 
-  // Opens WhatsApp with a reply in the compose box. Only the three link shapes built by whatsappLinks() pass.
+  // Opens WhatsApp with a reply in the compose box. The page sends {account, chat, text}: the server checks that the
+  // chat is allowed and visible right now, takes its kind and phone number from agent-whatsapp, and builds the link.
   app.post('/whatsapp/open', guard, async (req, res) => {
-    const url = String(req.body?.url ?? '');
-    const fallback = String(req.body?.fallback ?? '');
-    if (!isOpenableWhatsappLink(url) || (fallback && !isOpenableWhatsappLink(fallback))) return fail(res, 400, MSG.link, 'bad_link');
-    if (await open(url)) return void res.json({ ok: true, opened: 'primary' });
-    if (fallback && fallback !== url && (await open(fallback))) return void res.json({ ok: true, opened: 'fallback' });
+    const acct = account(req, res);
+    if (!acct) return;
+    const chat = String(req.body?.chat ?? '');
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    if (!CHAT_ID_RE.test(chat)) return fail(res, 400, MSG.chat, 'bad_chat');
+    if (!text.trim() || text.length > 2000) return fail(res, 400, MSG.text, 'bad_text');
+    let target;
+    try {
+      const v = await visibleChats(acct);
+      target = v.allowed ? v.chats.find((c) => c.id === chat) : undefined;
+    } catch (e) {
+      return cliFail(res, e);
+    }
+    if (!target) return fail(res, 403, MSG.notAllowed, 'not_allowed');
+    const l = whatsappLinks(target.kind, target.kind === 'direct' ? target.phone : null, text);
+    if (!isOpenableWhatsappLink(l.primary) || !isOpenableWhatsappLink(l.fallback)) return fail(res, 400, MSG.link, 'bad_link');
+    if (await open(l.primary)) return void res.json({ ok: true, opened: 'primary', mode: l.mode });
+    if (l.fallback !== l.primary && (await open(l.fallback))) return void res.json({ ok: true, opened: 'fallback', mode: l.mode });
     fail(res, 502, MSG.open, 'open_failed');
   });
 }

@@ -385,3 +385,19 @@ export function isLocalRequest(remoteAddress: string | undefined, headers: Recor
   if (!remoteAddress || !LOOPBACK.has(remoteAddress)) return false;
   return !PROXY_HEADERS.some((h) => headers[h] !== undefined);
 }
+
+/**
+ * Browser-origin checks for the screen's routes: the Host must be this computer (no DNS rebinding), and when the
+ * browser sends Origin / Sec-Fetch-Site they must say "same origin". This stops other web pages from calling the
+ * routes. It does NOT stop a program on this computer that sets its own headers (curl): for that the real barrier
+ * is the assistant's `execute` permission plus the guard in whatsapp-guard.ts (see docs/whatsapp.md).
+ */
+export function isSameOriginRequest(headers: Record<string, any>): boolean {
+  const host = String(headers['host'] || '');
+  if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/i.test(host)) return false;
+  const origin = headers['origin'];
+  if (origin !== undefined && String(origin) !== 'http://' + host) return false;
+  const site = headers['sec-fetch-site'];
+  if (site !== undefined && !['same-origin', 'none'].includes(String(site))) return false;
+  return true;
+}

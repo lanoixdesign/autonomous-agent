@@ -13,6 +13,7 @@ import {
   findAgentWhatsapp,
   isLocalRequest,
   isOpenableWhatsappLink,
+  isSameOriginRequest,
   parseSuggestions,
   pathWithCli,
   runWhatsapp,
@@ -240,13 +241,39 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-screen-'));
   j = await (await post('/whatsapp/deny', { account: ACC, chat: G1 })).json();
   assert(j.ok && state.deny.includes(G1), 'deny ran');
 
-  const l = whatsappLinks('direct', '15555550101', 'Coucou');
-  j = await (await post('/whatsapp/open', { url: l.primary, fallback: l.fallback })).json();
-  assert(j.opened === 'primary' && opened.at(-1) === l.primary, 'open primary');
+  // /whatsapp/open: {account, chat, text}; the server builds the link from the allowed chat.
+  await post('/whatsapp/reset', { account: ACC });
+  await post('/whatsapp/allow', { account: ACC, chats: [G1, D1] });
+  const lp = whatsappLinks('direct', '15555550101', 'Coucou');
+  j = await (await post('/whatsapp/open', { account: ACC, chat: D1, text: 'Coucou' })).json();
+  assert(j.opened === 'primary' && j.mode === 'draft' && opened.at(-1) === lp.primary, 'open: private chat → whatsapp://send?phone=');
+  j = await (await post('/whatsapp/open', { account: ACC, chat: G1, text: 'Salut' })).json();
+  assert(j.mode === 'pick' && opened.at(-1) === 'https://wa.me/?text=Salut', 'open: group → wa.me picker');
   const lf = whatsappLinks('direct', '15555550101', 'fail');
-  j = await (await post('/whatsapp/open', { url: lf.primary, fallback: lf.fallback })).json();
+  j = await (await post('/whatsapp/open', { account: ACC, chat: D1, text: 'fail' })).json();
   assert(j.opened === 'fallback' && opened.at(-1) === lf.fallback, 'open fallback wa.me');
-  assert((await post('/whatsapp/open', { url: 'https://evil.example/' })).status === 400, 'open refuses other links');
+  const n0 = opened.length;
+  let r = await post('/whatsapp/open', { account: ACC, chat: G2, text: 'x' });
+  assert(r.status === 403 && (await r.json()).code === 'not_allowed', 'open refuses a chat that is not allowed');
+  r = await post('/whatsapp/open', { account: ACC, chat: '15559999999@s.whatsapp.net', text: 'x' });
+  assert(r.status === 403, 'open refuses an arbitrary number');
+  r = await post('/whatsapp/open', { url: 'https://wa.me/?text=hi', fallback: 'whatsapp://send?phone=15559999999&text=x' });
+  assert(r.status === 400, 'open no longer takes raw links');
+  r = await post('/whatsapp/open', { account: ACC, chat: D1, text: 'a'.repeat(2001) });
+  assert(r.status === 400, 'open refuses long text');
+  r = await post('/whatsapp/open', { account: ACC, chat: D1, text: '  ' });
+  assert(r.status === 400, 'open refuses empty text');
+  assert(opened.length === n0, 'nothing opened by refused requests');
+  // Browser-origin checks
+  r = await get('/whatsapp/status', H({ Origin: 'https://evil.example' }));
+  assert(r.status === 403 && (await r.json()).code === 'bad_origin', 'foreign Origin refused');
+  r = await get('/whatsapp/status', H({ 'Sec-Fetch-Site': 'cross-site' }));
+  assert(r.status === 403, 'cross-site fetch refused');
+  r = await get('/whatsapp/status', H({ Host: 'evil.example' }));
+  assert(r.status === 403, 'foreign Host (DNS rebinding) refused');
+  r = await get('/whatsapp/status', H({ Origin: base, 'Sec-Fetch-Site': 'same-origin' }));
+  assert(r.status === 200, 'same-origin browser request accepted');
+  assert(isSameOriginRequest({ host: 'localhost:8787' }) && !isSameOriginRequest({ host: 'localhost.evil.com' }), 'isSameOriginRequest');
   personOnly = true;
   {
     const r = await post('/whatsapp/allow', { account: ACC, chats: [G2] });

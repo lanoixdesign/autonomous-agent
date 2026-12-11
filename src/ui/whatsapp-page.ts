@@ -24,14 +24,14 @@ export const WA_STRINGS: Record<Lang, Record<string, string>> = {
     cliPath: 'Chemin de agent-whatsapp (laisser vide pour le chercher tout seul)',
     save: 'Enregistrer',
     account: 'Compte',
-    noAccount: "Aucun compte WhatsApp n'est relié. Dans un terminal, tape « agent-whatsapp add --account personal/whatsapp », puis recharge cette page.",
+    noAccount: "Aucun compte WhatsApp n'est relié. Dans un terminal, tape « agent-whatsapp add personal/whatsapp », puis recharge cette page.",
     chats: 'Discussions visibles par l’assistant',
     chooseHelp: "Coche les groupes et discussions que l'assistant peut lire, puis clique sur « Autoriser ». Les autres restent cachés.",
     allowBtn: 'Autoriser',
     allowedHelp: "L'assistant voit seulement ces discussions.",
     remove: 'Retirer',
     change: "Choisir d'autres discussions",
-    changeConfirm: "La liste va être vidée puis relue depuis WhatsApp. Tant que tu n'as pas cliqué sur « Autoriser », l'assistant ne peut rien lire. Continuer ?",
+    changeConfirm: "La liste des autorisées ET des cachées va être vidée, puis WhatsApp est relu en entier (une copie locale de tes discussions est refaite, même si tu annules ensuite). Tant que tu n'as pas cliqué sur « Autoriser », l'assistant ne peut rien lire. Continuer ?",
     group: 'groupe',
     direct: 'privé',
     other: 'autre',
@@ -51,6 +51,7 @@ export const WA_STRINGS: Record<Lang, Record<string, string>> = {
     pickHelp: "WhatsApp ne permet pas de viser un groupe par lien : il s'ouvre avec le texte prêt, tu choisis le groupe puis tu appuies sur Envoyer.",
     copy: 'Copier',
     copied: 'Copié',
+    copyFailed: 'Copie impossible : sélectionne le texte à la main',
     opened: 'WhatsApp est ouvert. À toi de relire et d’envoyer.',
     schedule:
       "Programmer un message : WhatsApp le permet sur téléphone (appui long sur le bouton Envoyer, depuis le 25/11/2026). " +
@@ -69,14 +70,14 @@ export const WA_STRINGS: Record<Lang, Record<string, string>> = {
     cliPath: 'Path to agent-whatsapp (leave empty to look it up)',
     save: 'Save',
     account: 'Account',
-    noAccount: 'No WhatsApp account is linked. In a terminal, run "agent-whatsapp add --account personal/whatsapp", then reload this page.',
+    noAccount: 'No WhatsApp account is linked. In a terminal, run "agent-whatsapp add personal/whatsapp", then reload this page.',
     chats: 'Chats the assistant can see',
     chooseHelp: 'Tick the groups and chats the assistant may read, then click "Allow". The others stay hidden.',
     allowBtn: 'Allow',
     allowedHelp: 'The assistant only sees these chats.',
     remove: 'Remove',
     change: 'Choose other chats',
-    changeConfirm: 'The list will be emptied and read again from WhatsApp. Until you click "Allow", the assistant cannot read anything. Continue?',
+    changeConfirm: 'Both the allowed AND the hidden lists will be emptied, then WhatsApp is read again in full (a local copy of your chats is rebuilt, even if you cancel afterwards). Until you click "Allow", the assistant cannot read anything. Continue?',
     group: 'group',
     direct: 'private',
     other: 'other',
@@ -96,6 +97,7 @@ export const WA_STRINGS: Record<Lang, Record<string, string>> = {
     pickHelp: 'WhatsApp links cannot target a group: it opens with the text ready, you pick the group and press Send.',
     copy: 'Copy',
     copied: 'Copied',
+    copyFailed: 'Copy failed: select the text by hand',
     opened: 'WhatsApp is open. Read it over and send it yourself.',
     schedule:
       'Scheduling a message: WhatsApp allows it on phones (long-press the Send button, since 25 Nov 2026). ' +
@@ -249,14 +251,15 @@ async function changeChats(){
 }
 
 async function copyText(t, btn){
-  try { await navigator.clipboard.writeText(t); }
-  catch(e){ const ta = el("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch(_){} ta.remove(); }
-  const old = btn.textContent; btn.textContent = S.copied; setTimeout(() => { btn.textContent = old; }, 1500);
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; }
+  catch(e){ const ta = el("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand("copy"); } catch(_){} ta.remove(); }
+  const old = btn.textContent; btn.textContent = ok ? S.copied : S.copyFailed; setTimeout(() => { btn.textContent = old; }, 1500);
 }
-async function openLink(kind, phone, text, msgEl){
-  const l = whatsappLinks(kind, phone, text);
+async function openLink(chat, text, msgEl){
   msgEl.textContent = S.loading;
-  try { await api("POST", "/whatsapp/open", {url: l.primary, fallback: l.fallback}); msgEl.textContent = S.opened; }
+  // The server checks the chat is allowed, takes its number from agent-whatsapp and builds the link.
+  try { await api("POST", "/whatsapp/open", {account: ACCOUNT, chat: chat, text: text}); msgEl.textContent = S.opened; }
   catch(e){ msgEl.textContent = tr("error", {msg: e.message}); }
 }
 
@@ -282,7 +285,7 @@ async function loadReplies(){
       const row = el("div", {class: "row"});
       const msg = el("span", {class: "muted msg"});
       const b1 = el("button", {class: "blue"}, draftMode ? S.draft : S.pick);
-      b1.onclick = () => openLink(it.kind, it.phone, ta.value, msg);
+      b1.onclick = () => openLink(it.chat, ta.value, msg);
       const b2 = el("button", {}, S.copy);
       b2.onclick = () => copyText(ta.value, b2);
       row.appendChild(b1); row.appendChild(b2); row.appendChild(msg);

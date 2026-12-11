@@ -114,11 +114,23 @@ Sécurité des routes (`GET /whatsapp/status`, `GET /whatsapp/chats`, `POST /wha
 `/deny`, `/reset`, `GET /whatsapp/replies`, `POST /whatsapp/open`, `/cli-path`) : jeton CSRF de la
 page **et** requête venant de cet ordinateur (loopback, sans en-tête de proxy ou de tunnel : pas
 depuis le téléphone). `execFile` avec des arguments fixes, compte et identifiant validés. `open`
-n'accepte que les trois formes de lien ci-dessus. La liste complète des discussions (avant
+reçoit le compte, la discussion et le texte (jamais un lien) : le serveur vérifie que la discussion
+est autorisée et visible, prend le type et le numéro chez `agent-whatsapp` et construit lui-même le
+lien (un numéro arbitraire est refusé). La requête doit aussi venir de la page : `Host` local,
+`Origin` et `Sec-Fetch-Site` identiques à la page si le navigateur les envoie. La liste complète des discussions (avant
 « Autoriser ») reste dans cette page : elle n'est jamais donnée à l'assistant. L'assistant n'a aucun
 outil pour ces routes ; son navigateur et `web_fetch` refusent localhost, et le garde refuse toute
 commande qui cite ces routes ou un lien `whatsapp://` / `wa.me`. Ses refus durs (`allow`, `deny`,
 `draft`…) ne changent pas.
+
+**Limite honnête** : le garde de l'assistant lit le texte de la commande. Il ne peut pas voir ce
+qu'un script écrit avec `write_file` puis lancé avec `node` ou `python3` ferait en secret, et le jeton
+CSRF (`/conv/csrf`) est lisible par tout programme de cet ordinateur (comme pour le reste de
+l'application). La vraie barrière contre un assistant manipulé est donc la **permission `execute`** :
+ne l'accorde pas à la légère (laisse « demander » et lis chaque commande). Les contrôles `Origin` /
+`Host` protègent contre d'autres pages web, pas contre un programme local. Le test manuel du
+brouillon direct (macOS 12.7.6) a été fait avec les liens, pas encore avec le bouton de l'app ;
+le bouton a ensuite été essayé par Micaël dans le navigateur (serveur seul).
 
 ### Ce que le vrai test sur Mac a montré
 
@@ -255,10 +267,21 @@ Open **Settings**, **WhatsApp** card, "Open WhatsApp settings" (`/whatsapp`).
 
 Route safety: the page's CSRF token **and** a request from this computer (loopback, no proxy/tunnel
 headers, so not from the phone). `execFile` with fixed args, validated account and chat id. `open`
-only accepts the three link shapes above. The full chat list (before "Allow") stays in this page and
+receives the account, chat and text (never a link): the server checks that the chat is allowed and
+visible, takes its kind and number from `agent-whatsapp`, and builds the link itself (an arbitrary
+number is refused). The request must also come from the page: local `Host`, and `Origin` /
+`Sec-Fetch-Site` equal to the page when the browser sends them. The full chat list (before "Allow") stays in this page and
 is never given to the agent. The agent has no tool for these routes; its browser and `web_fetch`
 refuse localhost, and the guard refuses any command naming these routes or a `whatsapp://` / `wa.me`
 link. Its hard denies (`allow`, `deny`, `draft`…) are unchanged.
+
+**Honest limit**: the assistant guard reads the command text. It cannot see what a script written with
+`write_file` and run with `node` or `python3` would do, and the CSRF token (`/conv/csrf`) can be read by
+any program on this computer (as for the rest of the app). The real barrier against a manipulated
+assistant is therefore the **`execute` permission**: do not grant it lightly (keep "ask" and read
+each command). The `Origin` / `Host` checks protect against other web pages, not against a local
+program. The direct-draft manual test (macOS 12.7.6) was done with the links, not yet with the app's
+button; Micaël then tried the button in the browser (server only).
 
 ### What the real Mac test showed
 
