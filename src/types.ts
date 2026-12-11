@@ -139,6 +139,8 @@ export interface SkillLibrary {
   names(): string[];
   index(): string;
   load(name: string): string;
+  /** The whole SKILL.md of a skill (frontmatter included). */
+  raw?(name: string): string;
 }
 
 export type TodoKind = 'brick' | 'skill' | 'both';
