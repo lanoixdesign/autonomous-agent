@@ -230,10 +230,18 @@ export async function runWhatsapp(c: ScreenCommand, runner: Runner = execRunner,
   if (!r.ok || !parsed || parsed.ok === false) {
     const msg = String(parsed?.error?.message || r.stderr || r.stdout || 'agent-whatsapp failed').trim().slice(0, 600);
     const e: any = new Error(msg);
-    e.code = 'cli_error';
+    // Started from an AI agent's shell: the package sees its env markers (CURSOR_AGENT, CLAUDECODE, …) and refuses
+    // allow / deny / clear. The server must not hide those markers; the person starts the app themselves.
+    e.code = isPersonOnlyRefusal(parsed, r) ? 'person_only' : 'cli_error';
     throw e;
   }
   return parsed.data ?? parsed;
+}
+
+export function isPersonOnlyRefusal(parsed: any, r?: { stdout?: string; stderr?: string }): boolean {
+  if (parsed?.error?.code === 'LOOSENING_REFUSED') return true;
+  const text = [parsed?.error?.message, r?.stderr, r?.stdout].filter(Boolean).join('\n');
+  return /only a person changes which chats an agent may see/i.test(text);
 }
 
 /** Name text without the <untrusted-content> envelope. The page always shows it as text, never as HTML. */

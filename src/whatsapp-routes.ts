@@ -69,6 +69,20 @@ function cliFail(res: Response, e: any): void {
     res.status(424).json({ error: e.en, fr: e.fr, en: e.en, code: 'not_found' });
     return;
   }
+  if (e?.code === 'person_only') {
+    const m = {
+      fr:
+        "agent-whatsapp refuse : « seul un humain change les discussions qu'un agent peut voir ». " +
+        "Le serveur a été lancé depuis le terminal d'un assistant IA (il voit des variables comme CURSOR_AGENT). " +
+        "Quitte-le, puis lance l'application toi-même, depuis le Finder ou ton propre Terminal, et réessaie.",
+      en:
+        'agent-whatsapp refused: "only a person changes which chats an agent may see". ' +
+        "The server was started from an AI assistant's shell (it sees variables such as CURSOR_AGENT). " +
+        'Quit it, then start the app yourself, from the Finder or your own Terminal, and try again.',
+    };
+    res.status(409).json({ error: m.en, fr: m.fr, en: m.en, code: 'person_only' });
+    return;
+  }
   const msg = String(e?.message || 'agent-whatsapp failed');
   res.status(502).json({ error: msg, fr: `agent-whatsapp a répondu : ${msg}`, en: `agent-whatsapp said: ${msg}`, code: 'cli_error' });
 }

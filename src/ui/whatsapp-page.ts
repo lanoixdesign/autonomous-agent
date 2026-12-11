@@ -35,6 +35,12 @@ export const WA_STRINGS: Record<Lang, Record<string, string>> = {
     group: 'groupe',
     direct: 'privé',
     other: 'autre',
+    hidden: 'numéro masqué',
+    secGroups: 'Groupes',
+    secDirect: 'Messages privés',
+    secOther: 'Autres',
+    selectAll: 'Tout sélectionner',
+    deselectAll: 'Tout désélectionner',
     none: 'Aucune discussion trouvée. Ouvre WhatsApp sur ce Mac pour qu’il se synchronise, puis recharge.',
     replies: 'Réponses proposées',
     repliesHelp: "Demande à l'assistant « fais-moi le récap WhatsApp ». Ses propositions arrivent ici : tu peux les modifier avant de les utiliser.",
@@ -74,6 +80,12 @@ export const WA_STRINGS: Record<Lang, Record<string, string>> = {
     group: 'group',
     direct: 'private',
     other: 'other',
+    hidden: 'hidden number',
+    secGroups: 'Groups',
+    secDirect: 'Private chats',
+    secOther: 'Other',
+    selectAll: 'Select all',
+    deselectAll: 'Deselect all',
     none: 'No chat found. Open WhatsApp on this Mac so it syncs, then reload.',
     replies: 'Suggested replies',
     repliesHelp: 'Ask the assistant "give me my WhatsApp recap". Its suggestions show up here; edit them before using them.',
@@ -120,6 +132,11 @@ const PAGE_CSS = `
 .wa .rep{margin:8px 0}
 .wa .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .wa .msg{min-height:1.2em}
+.wa .sec{margin-top:14px}
+.wa .sechead{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(127,127,127,.35)}
+.wa .sechead h3{margin:0}
+.wa .secbtn{font-size:13px;padding:3px 10px}
+.wa .count{font-size:12px;opacity:.7;margin-left:6px}
 .wa a.btn{display:inline-block;text-decoration:none;padding:8px 14px;border-radius:8px}
 `;
 
@@ -158,6 +175,18 @@ async function loadStatus(){
   return true;
 }
 
+function sectionOf(kind){ return kind === "group" ? "group" : ((kind === "direct" || kind === "hidden-number") ? "direct" : "other"); }
+function setBoxes(scope, on){
+  // Only ticks or unticks boxes. Nothing is allowed until the person clicks "Autoriser".
+  Array.from(scope.querySelectorAll("input[type=checkbox]")).forEach((cb) => { cb.checked = on; });
+}
+function selectButtons(scope){
+  const row = el("span", {class: "row"});
+  const a = el("button", {type: "button", class: "secbtn"}, S.selectAll); a.onclick = () => setBoxes(scope(), true);
+  const d = el("button", {type: "button", class: "secbtn"}, S.deselectAll); d.onclick = () => setBoxes(scope(), false);
+  row.appendChild(a); row.appendChild(d);
+  return row;
+}
 function drawChats(j){
   const list = $("chatlist"); list.textContent = "";
   const allowed = j.allowed;
@@ -165,13 +194,32 @@ function drawChats(j){
   say("chatshelp", allowed ? S.allowedHelp : S.chooseHelp);
   if (!(j.chats || []).length) { say("chatsmsg", S.none); return; }
   say("chatsmsg", "");
-  for (const c of j.chats) {
-    const row = el("div", {class: "chat"});
-    if (!allowed) { const cb = el("input", {type: "checkbox", "data-id": c.id}); if ((j.previously || []).includes(c.id)) cb.checked = true; row.appendChild(cb); }
-    row.appendChild(el("span", {class: "nm"}, c.name));
-    row.appendChild(el("span", {class: "tag"}, kindLabel(c.kind)));
-    if (allowed) { const b = el("button", {class: "grey"}, S.remove); b.onclick = () => removeChat(c.id); row.appendChild(b); }
-    list.appendChild(row);
+  const groups = {group: [], direct: [], other: []};
+  for (const c of j.chats) groups[sectionOf(c.kind)].push(c);
+  const present = ["group", "direct", "other"].filter((k) => groups[k].length);
+  if (!allowed && j.chats.length > 1) {
+    const top = el("div", {class: "row", id: "allbtns"});
+    top.appendChild(selectButtons(() => list));
+    list.appendChild(top);
+  }
+  const titles = {group: S.secGroups, direct: S.secDirect, other: S.secOther};
+  for (const k of present) {
+    const sec = el("div", {class: "sec", "data-section": k});
+    const head = el("div", {class: "sechead"});
+    const h = el("h3", {}, titles[k]);
+    h.appendChild(el("span", {class: "count"}, "(" + groups[k].length + ")"));
+    head.appendChild(h);
+    if (!allowed) head.appendChild(selectButtons(() => sec));
+    sec.appendChild(head);
+    for (const c of groups[k]) {
+      const row = el("div", {class: "chat"});
+      if (!allowed) { const cb = el("input", {type: "checkbox", "data-id": c.id}); if ((j.previously || []).includes(c.id)) cb.checked = true; row.appendChild(cb); }
+      row.appendChild(el("span", {class: "nm"}, c.name));
+      if (k === "other" || (k === "direct" && c.kind !== "direct")) row.appendChild(el("span", {class: "tag"}, c.kind === "hidden-number" ? S.hidden : kindLabel(c.kind)));
+      if (allowed) { const b = el("button", {class: "grey"}, S.remove); b.onclick = () => removeChat(c.id); row.appendChild(b); }
+      sec.appendChild(row);
+    }
+    list.appendChild(sec);
   }
 }
 

@@ -95,6 +95,21 @@ Ouvre **Réglages**, carte **WhatsApp**, puis « Ouvrir les réglages WhatsApp �
 - **Programmer un envoi** : WhatsApp le permet sur téléphone (appui long sur Envoyer, depuis le
   25/11/2026). Il n'y a ni lien ni API pour ça : tu le programmes toi-même dans WhatsApp.
 
+- **Sections et sélection** : la liste des cases est séparée en **Groupes**, **Messages privés**
+  (`direct`, et `hidden-number` pour un numéro masqué) et **Autres** (tout autre type renvoyé par
+  `chats`, par exemple `channel`), selon le `kind` renvoyé par `agent-whatsapp chats`. Chaque titre
+  montre le nombre de discussions. **« Tout sélectionner »** et **« Tout désélectionner »** existent
+  en haut de la liste (toute la liste) et dans chaque section. Ces boutons ne font que cocher ou
+  décocher : rien n'est autorisé tant que tu n'as pas cliqué sur **« Autoriser »**.
+- **Serveur lancé depuis le terminal d'un assistant IA** : `agent-whatsapp` repère des variables
+  d'environnement d'agents (`CURSOR_AGENT`, `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`,
+  `CODEX_HOME`, `GEMINI_CLI`, `AGENT_COMMS_AGENT`) et refuse alors `allow`, `deny` et `clear` :
+  « only a person changes which chats an agent may see ». Le serveur transmet son environnement à
+  l'outil et ne doit pas cacher ces variables. L'écran affiche alors : « agent-whatsapp refuse :
+  “seul un humain change les discussions qu'un agent peut voir”. Le serveur a été lancé depuis le
+  terminal d'un assistant IA (il voit des variables comme CURSOR_AGENT). Quitte-le, puis lance
+  l'application toi-même, depuis le Finder ou ton propre Terminal, et réessaie. »
+
 Sécurité des routes (`GET /whatsapp/status`, `GET /whatsapp/chats`, `POST /whatsapp/allow`,
 `/deny`, `/reset`, `GET /whatsapp/replies`, `POST /whatsapp/open`, `/cli-path`) : jeton CSRF de la
 page **et** requête venant de cet ordinateur (loopback, sans en-tête de proxy ou de tunnel : pas
@@ -225,6 +240,18 @@ Open **Settings**, **WhatsApp** card, "Open WhatsApp settings" (`/whatsapp`).
   - **"Copy"**.
 - **Scheduling**: WhatsApp allows it on phones (long-press Send, since 25 Nov 2026). There is no link
   or API for it, so you schedule it in WhatsApp yourself.
+
+- **Sections and selection**: the checkbox list is split into **Groups**, **Private chats**
+  (`direct`, and `hidden-number` for a hidden number) and **Other** (any other kind returned by
+  `chats`, e.g. `channel`), based on the `kind` returned by `agent-whatsapp chats`. Each header shows
+  the count. **"Select all"** and **"Deselect all"** appear above the list (whole list) and in each
+  section. They only tick or untick boxes: nothing is allowed until you click **"Allow"**.
+- **Server started from an AI agent's shell**: `agent-whatsapp` detects agent environment variables
+  (`CURSOR_AGENT`, `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `CODEX_HOME`, `GEMINI_CLI`,
+  `AGENT_COMMS_AGENT`) and then refuses `allow`, `deny` and `clear`: "only a person changes which
+  chats an agent may see". The server passes its environment to the tool and must not hide these
+  variables. The screen then says the server was started from an AI assistant's shell and asks you to
+  quit it and start the app yourself, from the Finder or your own Terminal.
 
 Route safety: the page's CSRF token **and** a request from this computer (loopback, no proxy/tunnel
 headers, so not from the phone). `execFile` with fixed args, validated account and chat id. `open`

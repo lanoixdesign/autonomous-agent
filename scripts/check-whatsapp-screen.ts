@@ -8,6 +8,7 @@ import { Permissions } from '../src/permissions.ts';
 import { renderPage, renderWhatsapp, SETTINGS_WA_ANCHOR } from '../src/ui/render.ts';
 import {
   buildArgs,
+  isPersonOnlyRefusal,
   execRunner,
   findAgentWhatsapp,
   isLocalRequest,
@@ -36,6 +37,8 @@ const G1 = '120363000000000001@g.us';
 const G2 = '120363000000000002@g.us';
 const D1 = '15555550101@s.whatsapp.net';
 const ACC = 'personal/whatsapp';
+const H1 = '999000000000001@lid';
+const N1 = '120363000000000009@newsletter';
 const env = (id: string, name: string) => ({ enveloped: `<untrusted-content boundary="x" field="chat-name" id="${id}">\n${name}\n</untrusted-content boundary="x">` });
 
 // ---- 1. Links ----
@@ -61,6 +64,13 @@ const env = (id: string, name: string) => ({ enveloped: `<untrusted-content boun
   // The page embeds this exact function.
   const page = renderWhatsapp('fr', 'fr', 'auto', 'simple');
   assert(page.includes('whatsapp://send?phone='), 'page embeds whatsappLinks');
+}
+
+// ---- 1b. Refusal detection ----
+{
+  assert(isPersonOnlyRefusal({ ok: false, error: { code: 'LOOSENING_REFUSED', message: 'x' } }), 'LOOSENING_REFUSED');
+  assert(isPersonOnlyRefusal(null, { stderr: 'error: only a person changes which chats an agent may see' }), 'text form');
+  assert(!isPersonOnlyRefusal({ ok: false, error: { code: 'USAGE', message: 'bad' } }), 'other errors untouched');
 }
 
 // ---- 2. Args, ids, names ----
@@ -138,16 +148,21 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-screen-'));
 
 // ---- 5. Routes over HTTP with an in-memory fake CLI ----
 {
-  const state = { allow: [] as string[], deny: [] as string[], indexed: [G1, G2, D1] };
+  const state = { allow: [] as string[], deny: [] as string[], indexed: [G1, G2, D1, H1, N1] };
+  let personOnly = false;
   const all = [
     { id: G1, kind: 'group', phone: null, name: env(G1, 'Groupe <b>Test</b>') },
     { id: G2, kind: 'group', phone: null, name: env(G2, 'Groupe Secret') },
     { id: D1, kind: 'direct', phone: '15555550101', name: env(D1, 'Alice') },
+    { id: H1, kind: 'hidden-number', phone: null, name: env(H1, 'Bob') },
+    { id: N1, kind: 'channel', phone: null, name: env(N1, 'Chaîne') },
   ];
   const calls: string[][] = [];
   const runner: Runner = async (_file, args) => {
     calls.push(args);
     const [sub] = args;
+    if (personOnly && (sub === 'allow' || sub === 'deny' || sub === 'clear'))
+      return { ok: false, code: 10, stdout: JSON.stringify({ ok: false, error: { code: 'LOOSENING_REFUSED', message: 'only a person changes which chats an agent may see' } }), stderr: '' };
     const out = (data: any) => ({ ok: true, code: 0, stdout: JSON.stringify({ ok: true, data }), stderr: '' });
     if (sub === 'status') return out({ accounts: [{ account: ACC, chatLists: { allow: state.allow.length, deny: state.deny.length } }] });
     if (sub === 'chats') return out({ chats: all.filter((c) => state.indexed.includes(c.id)) });
@@ -187,6 +202,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-screen-'));
   assert(page.includes("C'est toujours toi qui choisis et qui envoies.") && page.includes('Déposer en brouillon') && page.includes('Ouvrir et choisir le groupe') && page.includes('Copier'), 'page copy FR');
   assert(!/envoi automatique|j'envoie|je vais envoyer/i.test(page), 'page never promises sending');
   assert(page.includes('appui long'), 'page explains native scheduling');
+  for (const w of ['Groupes', 'Messages privés', 'Autres', 'Tout sélectionner', 'Tout désélectionner']) assert(page.includes(w), 'page FR has ' + w);
+  const pageEn = renderWhatsapp('en', 'en', 'auto', 'simple');
+  for (const w of ['Groups', 'Private chats', 'Select all', 'Deselect all']) assert(pageEn.includes(w), 'page EN has ' + w);
+  assert(page.includes('function sectionOf(kind)'), 'page groups by kind');
 
   assert((await get('/whatsapp/chats?account=' + ACC, { 'X-CSRF-Token': 'bad' })).status === 403, 'chats needs CSRF');
   assert((await post('/whatsapp/allow', { account: ACC, chats: [G1] }, { 'Content-Type': 'application/json' })).status === 403, 'allow needs CSRF');
@@ -199,7 +218,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-screen-'));
   assert(!calls.some((c) => c.includes('x; rm -rf ~')), 'bad id never reached the CLI');
 
   let j: any = await (await get('/whatsapp/chats?account=' + ACC)).json();
-  assert(j.allowed === false && j.chats.length === 3, 'before allow: full list for the page');
+  assert(j.allowed === false && j.chats.length === 5, 'before allow: full list for the page');
+  assert(j.chats.some((c: any) => c.kind === 'hidden-number') && j.chats.some((c: any) => c.kind === 'channel'), 'kinds kept for the sections');
   assert(j.chats[0].name === 'Groupe <b>Test</b>', 'name returned as text (page uses textContent)');
   // Replies before any allow: nothing shown.
   fs.writeFileSync(path.join(ws, 'whatsapp', 'replies.json'), JSON.stringify({ items: [{ chat: G1, replies: ['Merci !'] }, { chat: D1, replies: ['Oui', 'Non'] }, { chat: G2, replies: ['x'] }] }));
@@ -215,7 +235,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-screen-'));
   assert(j.items.length === 2 && j.dropped === 1, 'suggestions limited to allowed chats');
 
   j = await (await post('/whatsapp/reset', { account: ACC })).json();
-  assert(j.allowed === false && j.chats.length === 3 && j.previously.join() === `${G1},${D1}`, 'reset: full list with previous choice');
+  assert(j.allowed === false && j.chats.length === 5 && j.previously.join() === `${G1},${D1}`, 'reset: full list with previous choice');
   await post('/whatsapp/allow', { account: ACC, chats: [G1] });
   j = await (await post('/whatsapp/deny', { account: ACC, chat: G1 })).json();
   assert(j.ok && state.deny.includes(G1), 'deny ran');
@@ -227,6 +247,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-screen-'));
   j = await (await post('/whatsapp/open', { url: lf.primary, fallback: lf.fallback })).json();
   assert(j.opened === 'fallback' && opened.at(-1) === lf.fallback, 'open fallback wa.me');
   assert((await post('/whatsapp/open', { url: 'https://evil.example/' })).status === 400, 'open refuses other links');
+  personOnly = true;
+  {
+    const r = await post('/whatsapp/allow', { account: ACC, chats: [G2] });
+    const b: any = await r.json();
+    assert(r.status === 409 && b.code === 'person_only', 'person-only refusal → 409 person_only');
+    assert(/assistant IA/.test(b.fr) && /CURSOR_AGENT/.test(b.fr) && /toi-même/.test(b.fr), 'clear French message: ' + b.fr);
+    const r2 = await post('/whatsapp/reset', { account: ACC });
+    assert(r2.status === 409, 'reset refused the same way');
+  }
+  personOnly = false;
   assert((await post('/whatsapp/cli-path', { path: '/bin/bash' })).status === 400, 'cli-path refuses other programs');
   assert((await post('/whatsapp/cli-path', { path: '/Users/x/.nvm/versions/node/v22.16.0/bin/agent-whatsapp' })).status === 200, 'cli-path saved');
   assert(fs.existsSync(path.join(tmp, 'state', 'whatsapp.json')), 'cli-path persisted');
