@@ -822,7 +822,7 @@ export function defaultTools(): ToolDef[] {
       execute: async (ctx, a) => {
         const url = String(a.url || '');
         if (!/^https?:\/\//i.test(url)) throw new ToolError('only http(s) URLs are allowed');
-        const r = await safeFetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.12.0' } });
+        const r = await safeFetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.13.0' } });
         const ctype = r.headers.get('content-type') || '';
         const raw = await r.text();
         const text = ctype.includes('html') ? htmlToText(raw) : raw;
@@ -847,7 +847,7 @@ export function defaultTools(): ToolDef[] {
       execute: async (_ctx, a) => {
         const base = process.env.AGENT_SEARCH_URL || 'https://html.duckduckgo.com/html/';
         const url = `${base}${base.includes('?') ? '&' : '?'}q=${encodeURIComponent(String(a.query || ''))}`;
-        const r = await safeFetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.12.0' } });
+        const r = await safeFetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'autonomous-agent/0.13.0' } });
         const body = await r.text();
         const results: string[] = [];
         const lim = Number(a.limit || 8);
