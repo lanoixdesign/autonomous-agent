@@ -1,5 +1,4 @@
 name: Video module (spike)
-# TO ACTIVATE: move this file to .github/workflows/video-module.yml (pushing a workflow file needs a token with the "workflow" scope).
 # Phase 0 of the optional video module (see docs/video-module.md).
 #  1. Builds whisper-cli for macOS (arm64 with Metal, Intel without) from the pinned whisper.cpp tag, and inspects
 #     the binaries (arch, minimum macOS, linked libraries, code signature). whisper.cpp publishes no macOS CLI.

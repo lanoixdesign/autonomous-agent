@@ -23,7 +23,7 @@ Ce qui existe dans cette phase 0 :
 | `src/video/upload.ts` | prototype d'envoi **en flux** (4 Go max), **non branché** sur le serveur |
 | `scripts/check-video-spike.ts` | contrôles lancés par `bun run lint` |
 | `scripts/video-spike-run.ts` | essai réel (télécharge, rend, transcrit) sur une machine ou un runner |
-| `packaging/ci/video-module.yml` | workflow GitHub (compile `whisper-cli` pour macOS, essaie les recettes sur macOS et Windows) — à déplacer dans `.github/workflows/` pour l'activer |
+| `.github/workflows/video-module.yml` | workflow GitHub (compile `whisper-cli` pour macOS, essaie les recettes sur macOS et Windows ; artefacts seulement, ni release ni tag) |
 
 Licences : ffmpeg (build ffmpeg-static) est sous **GPL-3.0** ; il est téléchargé par l'utilisateur et lancé comme un
 programme séparé, l'app reste sous **MIT**. whisper.cpp et les modèles Whisper sont sous **MIT**.
@@ -37,7 +37,7 @@ offers to download the module (ffmpeg, ffprobe, whisper.cpp and a voice model) i
 Every file is checked (SHA-256) before use.
 
 Phase 0 contents: see the table above (manifest, ffmpeg recipes, whisper helpers, a streaming-upload prototype that is
-**not mounted**, a lint check, a spike runner and a staged GitHub workflow in `packaging/ci/`).
+**not mounted**, a lint check, a spike runner and a GitHub workflow (`.github/workflows/video-module.yml`)).
 
 Licenses: ffmpeg (ffmpeg-static build) is **GPL-3.0**; the user downloads it and the app runs it as a separate program,
 so the app stays **MIT**. whisper.cpp and the Whisper models are **MIT**.
