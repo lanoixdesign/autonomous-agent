@@ -723,9 +723,14 @@ export function buildApp() {
 
   app.post('/agents/:id/delete', requireCsrf, (req, res) => {
     try {
-      res.json({ ok: true, ...h.deleteAgent(String(req.params.id)) });
+      const dc = req.body?.delete_conversations ?? false;
+      if (typeof dc !== 'boolean') {
+        res.status(400).json({ error: "'delete_conversations' must be true or false" });
+        return;
+      }
+      res.json({ ok: true, ...h.deleteAgent(String(req.params.id), dc) });
     } catch (e: any) {
-      if (e instanceof AgentError) res.status(e.status).json({ error: e.message, code: e.code });
+      if (e instanceof AgentError || e instanceof ConvError) res.status(e.status).json({ error: e.message, code: e.code });
       else res.status(400).json({ error: e.message });
     }
   });
