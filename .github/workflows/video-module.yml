@@ -7,6 +7,15 @@ name: Video module (spike)
 # Only workflow artifacts are produced: NO release and NO tag (the module release "addon-video-1" is prepared, not created).
 on:
   workflow_dispatch:
+    inputs:
+      native_arm64:
+        description: "Also run the recipes on a native macOS arm64 runner (may queue a long time: capacity)"
+        type: boolean
+        default: false
+      arm64_runner:
+        description: "Native arm64 runner label"
+        type: string
+        default: macos-15
   pull_request:
     paths:
       - "src/video/**"
@@ -25,7 +34,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          # arm64 is cross-compiled on the Intel runner: the hosted macOS arm64 runners were out of capacity
+          # (jobs cancelled after 15 min in the queue). The native arm64 run is the optional job below.
+          - os: macos-15-intel
             key: darwin-arm64
             arch: arm64
             metal: "ON"
@@ -60,7 +71,7 @@ jobs:
           otool -L "$B"
           codesign -dv --verbose=2 "$B" 2>&1 || true
           codesign --verify --strict "$B" && echo "signature: valid (ad hoc, linker-signed)"
-          "$B" --version
+          if [ "$(uname -m)" = "$(lipo -archs "$B")" ]; then "$B" --version; else echo "cross-compiled for $(lipo -archs "$B"), not runnable on this $(uname -m) runner"; fi
       - name: Package
         run: |
           mkdir -p pkg out
@@ -84,12 +95,56 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            key: darwin-arm64
           - os: macos-15-intel
             key: darwin-x64
           - os: windows-latest
             key: win32-x64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: runner.os == 'macOS'
+        with:
+          name: whisper-cli-${{ matrix.key }}
+          path: wpkg
+      - name: Run the spike
+        run: |
+          ARGS=(--out spike-out)
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            mkdir -p wbin && tar -xzf wpkg/whisper-cli-${{ matrix.key }}.tar.gz -C wbin
+            ARGS+=(--whisper wbin/whisper-cli)
+          fi
+          bun scripts/video-spike-run.ts "${ARGS[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: spike-report-${{ matrix.key }}
+          path: |
+            spike-out/report.json
+            spike-out/report.md
+            spike-out/work/*.jpg
+            spike-out/work/graph-*.txt
+          retention-days: 14
+          if-no-files-found: warn
+
+  recipes-arm64-native:
+    name: recipes (darwin-arm64, native)
+    needs: whisper-macos
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.native_arm64 }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ${{ inputs.arm64_runner }}
+            key: darwin-arm64
     defaults:
       run:
         shell: bash
