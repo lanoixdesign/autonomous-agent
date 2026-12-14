@@ -64,8 +64,9 @@ async function fetchWhisper(): Promise<string | null> {
   await downloadFile(a.url, zip, { sha256: a.sha256, size: a.size });
   const dir = path.join(BIN, 'whisper');
   fs.mkdirSync(dir, { recursive: true });
-  // Extract only the kept entries (bsdtar ships with Windows 10+).
-  const r = run('tar', ['-xf', zip, '-C', dir, ...(a.keep || [])], OUT);
+  // Extract only the kept entries. Windows: use the bsdtar shipped in System32 explicitly (GNU tar from Git-for-Windows reads 'D:\\x' as a remote host).
+  const tarBin = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  const r = run(tarBin, ['-xf', zip, '-C', dir, ...(a.keep || [])], OUT);
   check('whisper (Windows): download + SHA-256 + extract kept entries', r.code === 0, r.err.slice(0, 300));
   return path.join(dir, 'Release', 'whisper-cli.exe');
 }
