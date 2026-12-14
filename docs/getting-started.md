@@ -95,9 +95,10 @@ continue** → ③ done, open the chat.
 | ![First-run wizard, day](images/v6-wizard-light-en.png) | ![First-run wizard, night](images/v6-wizard-dark-en.png) |
 
 **Made for beginners (0.6).**
-- **"What can I do for you?"**: the chat opens with six example tasks (summarize a document, write an email,
-  organize notes, research a topic, make a plan, translate) and a 4-step **guided tour** (shown once; Help →
-  "Show the guided tour again").
+- **"What can I do for you?"**: the empty chat shows one heading and three example phrases ("Summarize this
+  document", "Write a message for…", "Organize my week"); a click puts the phrase in the message box.
+  A **guided tour** is shown once, on the very first launch; to see it again: Help → "Show the guided tour again".
+  The local mini-AI suggestion is not shown at first launch: it appears only after 5 messages.
 - **Questions in plain words**: before acting, the agent asks *"The agent wants to write the file report.md.
   Do you allow it?"* with big **✓ Allow** / **✕ Refuse** buttons and a one-line hint; the tool name and
   arguments are folded under "Technical details". **send** and **spend** are asked every single time.
@@ -265,9 +266,11 @@ une vraie IA : choisis un service (**Groq** est recommandé et gratuit), suis le
 | ![Assistant, jour](images/v6-wizard-light-fr.png) | ![Assistant, nuit](images/v6-wizard-dark-fr.png) |
 
 **Pensé pour les débutants (0.6).**
-- **« Que puis-je faire pour toi ? »** : le chat s'ouvre sur six exemples (résumer un document, écrire un
-  e-mail, ranger des notes, se renseigner sur un sujet, faire un plan, traduire) et une **visite guidée** en
-  4 étapes (affichée une fois ; Aide → « Revoir la visite guidée »).
+- **« Que puis-je faire pour toi ? »** : le chat vide montre un seul titre et trois exemples ("Résume ce
+  document", "Écris un message pour…", "Organise ma semaine") ; un clic met la phrase dans la zone de message.
+  Une **visite guidée** s'affiche une seule fois, au tout premier lancement ; pour la revoir : Aide →
+  « Revoir la visite guidée ». La proposition de mini-IA locale n'apparaît pas au premier lancement : seulement
+  après 5 messages.
 - **Des questions avec des mots simples** : avant d'agir, l'agent demande *« L'agent veut écrire le fichier
   report.md. Tu l'autorises ? »* avec de grands boutons **✓ Autoriser** / **✕ Refuser** et une phrase
   d'aide ; le nom de l'outil et ses arguments sont repliés sous « Détails techniques ». **Envoi** et
