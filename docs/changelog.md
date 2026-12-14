@@ -8,13 +8,16 @@
 
 Every release with its files and notes: [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Latest notes: [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
 
-#### WhatsApp recap, read-only (new in 0.13.0, to be released)
+#### WhatsApp recap, on your Mac (new in 0.13.0, 2026-12-14)
 
-💬 **A recap of your WhatsApp groups, without ever sending anything**: on Mac, with WhatsApp for Mac installed
-and connected, the agent reads only the chats you allow, one by one, in Settings → WhatsApp. It summarises what
-matters — urgent points, decisions, pending questions — and suggests replies you can edit, copy, or open as a
-draft in WhatsApp with your own click. Nothing is sent automatically, and no chat is read before you allow it.
-See [WhatsApp](whatsapp.md).
+💬 **A recap of your WhatsApp groups, and suggested replies. You always choose and send.** Mac only (WhatsApp for Mac,
+macOS 12.1+ for WhatsApp, Node 22.16+): install `npm i -g @agentcomms/whatsapp`, then run `agent-whatsapp add personal/whatsapp`
+yourself in your own Terminal. In Settings → WhatsApp, tick the groups and chats the assistant may read (sections
+Groups / Private chats, Select all / Deselect all), then click **Allow**. The assistant reads only those, read-only. It
+suggests 1–3 replies per chat that you can edit; **Save as draft** (private chats), **Open and pick the group** or **Copy**
+put the text in WhatsApp, and you press Send. Nothing is ever sent automatically; scheduling is done in WhatsApp itself.
+Built-in skills are now inside the app. The desktop app itself requires macOS 13.3 or newer (Apple
+Silicon or Intel); macOS 12.1+ is only what WhatsApp for Mac requires. See [WhatsApp](whatsapp.md).
 
 #### Local mini-AI by Mistral (new in 0.12.0, 2026-12-08)
 
@@ -152,13 +155,18 @@ Same features, quieter screens. Neutral backgrounds (off-white by day, soft dark
 
 Chaque version avec ses fichiers et ses notes : [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Dernières notes : [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
 
-#### Récap WhatsApp, en lecture seule (nouveau en 0.13.0, à paraître)
+#### Récap WhatsApp, sur ton Mac (nouveau en 0.13.0, 2026-12-14)
 
-💬 **Un récap de tes groupes WhatsApp, sans jamais rien envoyer** : sur Mac, avec WhatsApp pour Mac installé et
-connecté, l'agent ne lit que les discussions que tu autorises, une par une, dans Réglages → WhatsApp. Il résume
-l'essentiel — points urgents, décisions, questions en attente — et propose des réponses que tu peux modifier,
-copier, ou ouvrir en brouillon dans WhatsApp par ton propre clic. Rien n'est envoyé automatiquement, et aucune
-discussion n'est lue avant que tu l'aies autorisée. Voir [WhatsApp](whatsapp.md).
+💬 **Un récap de tes groupes WhatsApp et des réponses proposées. C'est toujours toi qui choisis et qui envoies.** Mac
+seulement (WhatsApp for Mac, macOS 12.1 ou plus pour WhatsApp, Node 22.16 ou plus) : installe `npm i -g @agentcomms/whatsapp`,
+puis lance toi-même `agent-whatsapp add personal/whatsapp` dans ton Terminal. Dans Réglages → WhatsApp, coche les groupes et
+discussions que l'assistant peut lire (sections Groupes / Messages privés, Tout sélectionner / Tout désélectionner), puis
+clique sur **Autoriser**. L'assistant ne lit que celles-là, en lecture seule. Il propose 1 à 3 réponses par discussion, que tu
+peux modifier ; **Déposer en brouillon** (discussions privées), **Ouvrir et choisir le groupe** ou **Copier** mettent le texte
+dans WhatsApp, et c'est toi qui appuies sur Envoyer. Rien n'est jamais envoyé automatiquement ; la programmation se fait dans
+WhatsApp. Les compétences intégrées sont maintenant dans l'appli. L'application de bureau, elle,
+demande macOS 13.3 ou plus récent (puce Apple ou Intel) ; macOS 12.1 ou plus est seulement ce que demande WhatsApp pour
+Mac. Voir [WhatsApp](whatsapp.md).
 
 #### Mini-IA locale de Mistral (nouveau en 0.12.0, 2026-12-08)
 
