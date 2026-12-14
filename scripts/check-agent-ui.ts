@@ -106,6 +106,35 @@ for (const [k, e, f] of menuKeys) {
 }
 assert(fr['agent.delText'].includes('Tu ne pourras pas') && fr['agent.clearText'].includes('Tu ne pourras pas'), 'FR confirmations use tu');
 
+// simple home: one heading, three example chips, no greeting / subtitle / tour link; mini-AI banner only after 5 messages
+assert(page.includes('function home()'), 'home exists');
+const homeSrc = page.slice(page.indexOf('function home()'), page.indexOf('function useExample('));
+assert(homeSrc.includes('t("home.title")'), 'home shows the heading');
+for (const gone of ['home.hi', 'home.sub', 'home.tour', 'exgrid', 'class="ex"', 'EXAMPLES=[["office"']) {
+  assert(!page.includes(gone), 'removed from home: ' + gone);
+}
+assert(homeSrc.includes('homechips') && homeSrc.includes('hchip'), 'home uses example chips');
+assert(page.includes('const EXAMPLES=[["doc",true],["msg",false],["week",false]]'), 'three example chips');
+assert(page.includes('href="/?tour=1"') || assets.pages.help.includes('href="/?tour=1"'), 'Help page can replay the guided tour');
+assert(page.includes('sentMessages()<LO_BANNER_AFTER') && page.includes('const LO_BANNER_AFTER=5;'), 'mini-AI banner waits for 5 messages');
+for (const k of ['home.hi', 'home.sub', 'home.tour', 'ex.office.t', 'ex.creative.t', 'ex.dev.t', 'ex.prod.t']) {
+  assert(!(k in en) && !(k in fr), 'dead string removed: ' + k);
+}
+const chips: Array<[string, string, string]> = [
+  ['home.chip.doc', 'Summarize this document', 'Résume ce document'],
+  ['home.chip.msg', 'Write a message for…', 'Écris un message pour…'],
+  ['home.chip.week', 'Organize my week', 'Organise ma semaine'],
+];
+for (const [k, e, f] of chips) {
+  assert(en[k] === e, 'EN ' + k);
+  assert(fr[k] === f, 'FR ' + k);
+}
+for (const k of ['home.chipP.doc', 'home.chipP.msg', 'home.chipP.week']) {
+  assert(!!en[k] && !!fr[k], 'chip prompt ' + k);
+}
+assert(fr['home.title'] === 'Que puis-je faire pour toi ?' && en['home.title'] === 'What can I do for you?', 'home heading FR/EN');
+assert(fr['tour.1.d'].includes('en dessous') && en['tour.1.d'].includes('below'), 'tour step 1 points at the examples below');
+
 if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);

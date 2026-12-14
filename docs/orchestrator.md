@@ -10,7 +10,8 @@ The app can run a **small Mistral model on your computer** to handle simple mess
 install: no Ollama, no Python, no graphics card. The mini-AI does not replace your usual model: it **routes** each
 message, and answers by itself only when the message is short and simple.
 
-It is **off by default**. The chat offers it once with a small card (**Turn it on** / **Later**), and you can
+It is **off by default**. The chat offers it once with a small card (**Turn it on** / **Later**), but not on the first launch:
+only after you have sent 5 messages in total. You can
 change your mind any time in **Settings → Local mini-AI**.
 
 ### What it does
@@ -100,7 +101,8 @@ simples. Rien d'autre à installer : pas d'Ollama, pas de Python, pas de carte g
 ton modèle habituel : elle **aiguille** chaque message, et ne répond elle-même que quand il est court et simple.
 
 Elle est **désactivée par défaut**. Le chat te la propose une fois avec une petite carte (**L'activer** /
-**Plus tard**), et tu peux changer d'avis à tout moment dans **Réglages → Mini-IA locale**.
+**Plus tard**), mais pas au premier lancement : seulement après 5 messages
+envoyés au total. Tu peux changer d'avis à tout moment dans **Réglages → Mini-IA locale**.
 
 ### Ce qu'elle fait
 
