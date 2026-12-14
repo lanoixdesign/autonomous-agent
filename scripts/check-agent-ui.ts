@@ -16,7 +16,7 @@ const en = assets.i18n.en as Record<string, string>;
 const fr = assets.i18n.fr as Record<string, string>;
 
 const needed = [
-  'agent.new', 'agent.list', 'agent.chats', 'agent.newChat', 'agent.chatTitle', 'agent.talking',
+  'agent.new', 'agent.list', 'agent.chatTitle', 'agent.talking',
   'agent.main', 'agent.more', 'agent.less', 'agent.form.new', 'agent.form.edit', 'agent.form.help',
   'agent.form.name', 'agent.form.role', 'agent.form.tools', 'agent.form.toolsAll', 'agent.form.create',
   'agent.edit', 'agent.delete', 'agent.deleteConfirm', 'agent.tools.web', 'agent.tools.filesRead',
@@ -33,8 +33,8 @@ assert(fr['agent.list'].startsWith('Tes ') || fr['agent.talking'].startsWith('Tu
 assert(en['agent.new'].includes('New agent'), 'EN button is New agent');
 assert(Object.keys(en).length === Object.keys(fr).length, 'en/fr key counts match');
 
-for (const id of ['agentlist', 'agentbox', 'agentcard', 'agentmenu', 'agname', 'agrole', 'agtools', 'newchat']) {
-  assert(page.includes(`id="${id}"`) || page.includes(`nb.id="newchat"`), `missing UI id ${id}`);
+for (const id of ['agentlist', 'agentbox', 'agentcard', 'agentmenu', 'agname', 'agrole', 'agtools']) {
+  assert(page.includes(`id="${id}"`), `missing UI id ${id}`);
 }
 assert(page.includes('data-i18n="agent.new"'), 'primary button uses agent.new');
 assert(!page.includes('data-i18n="chat.new"'), 'primary button no longer says Nouvelle conversation');
@@ -79,6 +79,12 @@ for (const eye of EYES) {
   assert(page.includes(`"${eye}"`), `eye preset ${eye} is in the UI list`);
   assert(typeof en[`agent.eyes.${eye}`] === 'string' && typeof fr[`agent.eyes.${eye}`] === 'string', `i18n for ${eye}`);
 }
+
+// one agent = one discussion: no per-agent conversation list, no "New discussion" button
+assert(!page.includes('id="convs"') && !page.includes('id="newchat"') && !page.includes('nb.id="newchat"'), 'the per-agent discussions list and New discussion button are gone');
+assert(!page.includes('agent.chats') && !page.includes('agent.newChat'), 'no Discussions with / New discussion labels');
+assert(en['agent.chats'] === undefined && fr['agent.chats'] === undefined && en['agent.newChat'] === undefined && fr['agent.newChat'] === undefined, 'unused discussion-list strings removed in EN and FR');
+assert(page.includes('function latestChatOf') && page.includes('pick(want)'), 'selecting an agent opens its single (most recent) discussion');
 
 if (failed) {
   console.error(`${failed} check(s) failed`);

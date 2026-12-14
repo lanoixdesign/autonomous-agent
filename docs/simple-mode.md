@@ -11,8 +11,8 @@ Advanced). It shows only what a beginner needs. Switch in **⚙ Settings → Gen
 
 | | Simple (default) | Advanced |
 |---|---|---|
-| Sidebar | Chat, New conversation, your conversations, Services, Settings, Help, Quit | + Dashboard, Dev, My files, theme, EN/FR, mode switch, advanced options |
-| Conversations | the title, and a small dot while the agent works | + number of turns and status |
+| Sidebar | Chat, **+ New agent**, your agents (one agent = one discussion), Services, Settings, Help, Quit | + Dashboard, Dev, My files, theme, EN/FR, mode switch, advanced options |
+| Agents in the sidebar | the agent's name, and a small animation on its icon while it works | same |
 | Top of the chat | **Stop**, only while the agent works | + title, status, ⇩ MD / ⇩ JSON, IDC switch, Stop all, folder line |
 | Work details | “The agent is working…” / “The agent is waiting for your answer”, steps under **See the details** | step counts and pending approvals |
 | Approval card | one plain sentence, **Allow** / **Refuse**, a small “Don't ask me again in this conversation” box; **Details** (folded) explains it in plain words, then shows the tool and its arguments | + “Allow this until the app is closed” inside **Details** |
@@ -36,8 +36,8 @@ avaient choisi le mode avancé). Elle ne montre que l'essentiel. Pour changer : 
 
 | | Simple (par défaut) | Avancé |
 |---|---|---|
-| Barre latérale | Chat, Nouvelle conversation, tes conversations, Services, Réglages, Aide, Quitter | + Tableau de bord, Dév, Mes fichiers, thème, EN/FR, bouton de mode, options avancées |
-| Conversations | le titre, et un petit point pendant que l'agent travaille | + nombre de tours et état |
+| Barre latérale | Chat, **+ Nouvel agent**, tes agents (un agent = une discussion), Services, Réglages, Aide, Quitter | + Tableau de bord, Dév, Mes fichiers, thème, EN/FR, bouton de mode, options avancées |
+| Agents dans la barre latérale | le nom de l'agent, et une petite animation sur son icône pendant qu'il travaille | identique |
 | Haut du chat | **Arrêter**, seulement pendant que l'agent travaille | + titre, état, ⇩ MD / ⇩ JSON, IDC, Tout arrêter, ligne du dossier |
 | Détail du travail | « L'agent travaille… » / « L'agent attend ta réponse », les étapes sous **Voir le détail** | nombre d'étapes et validations en attente |
 | Carte de validation | une phrase simple, **Autoriser** / **Refuser**, une petite case « Ne plus me demander dans cette conversation » ; **Détails** (replié) explique en mots simples, puis montre l'outil et ses arguments | + « Autoriser ceci jusqu'à la fermeture de l'application » dans **Détails** |
