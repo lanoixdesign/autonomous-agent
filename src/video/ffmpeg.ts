@@ -56,7 +56,8 @@ export function checkSegments(segs: Seg[], duration: number): string | null {
   return null;
 }
 
-export type SubtitleOpt = { file: string; fontsDir?: string; fontName?: string };
+/** ass: the file is a styled ASS script (src/video/ass.ts), burned as is; otherwise an .srt with a forced plain style. */
+export type SubtitleOpt = { file: string; fontsDir?: string; fontName?: string; ass?: boolean };
 
 /**
  * filter_complex script: cut + join (with 20 ms audio fades), then the output format, then optional burned subtitles.
@@ -76,17 +77,10 @@ export function renderGraph(segs: Seg[], preset: Preset, subs?: SubtitleOpt, fad
     pads.push(`[v${i}][a${i}]`);
   });
   lines.push(`${pads.join('')}concat=n=${segs.length}:v=1:a=1[vc][ac];`);
-  const [W, H] = PRESET_SIZE[preset];
-  let chain: string;
-  if (preset === '16:9') {
-    chain = `[vc]scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
-  } else {
-    // Owner decision: blurred background, the whole picture stays visible (nobody is cut out).
-    chain =
-      `[vc]split[bgi][fgi];[bgi]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=20:5[bg];` +
-      `[fgi]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1`;
-  }
-  if (subs) {
+  let chain = formatChain('[vc]', preset);
+  if (subs?.ass) {
+    chain += `,subtitles=${subs.file}${subs.fontsDir ? `:fontsdir=${subs.fontsDir}` : ''}`;
+  } else if (subs) {
     const size = preset === '16:9' ? 16 : 14; // libass units at the default 384x288 script size, scaled to the frame
     const margin = preset === '9:16' ? 70 : 30;
     const style = `FontName=${subs.fontName || 'Noto Sans'},Bold=1,FontSize=${size},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=${margin}`;
@@ -95,6 +89,48 @@ export function renderGraph(segs: Seg[], preset: Preset, subs?: SubtitleOpt, fad
   }
   lines.push(`${chain}[vout]`);
   return lines.join('\n') + '\n';
+}
+
+/** Output-format filter chain starting from a labelled video stream (no output label). */
+export function formatChain(input: string, preset: Preset): string {
+  const [W, H] = PRESET_SIZE[preset];
+  if (preset === '16:9') return `${input}scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
+  // Owner decision: blurred background, the whole picture stays visible (nobody is cut out).
+  return (
+    `${input}split[bgi][fgi];[bgi]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=20:5[bg];` +
+    `[fgi]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1`
+  );
+}
+
+/**
+ * One still frame (JPEG) at source time "t", in the output format, with an optional ASS file timed from 0
+ * (used for the subtitle style preview). Relative paths, cwd = project folder.
+ */
+export function frameArgs(input: string, t: number, preset: Preset, out: string, subs?: { file: string; fontsDir?: string }): string[] {
+  let chain = formatChain('[0:v]', preset);
+  if (subs) chain += `,subtitles=${subs.file}${subs.fontsDir ? `:fontsdir=${subs.fontsDir}` : ''}`;
+  return [...SAFE_INPUT, '-ss', fmt(Math.max(0, t)), '-i', input, '-filter_complex', chain + '[v]', '-map', '[v]', '-frames:v', '1', '-q:v', '3', out];
+}
+
+/** ffprobe: JSON with format + streams. */
+export function probeArgs(input: string): string[] {
+  return ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-print_format', 'json', '-show_format', '-show_streams', input];
+}
+
+export type Probe = { duration: number; width: number; height: number; fps: number; has_audio: boolean; has_video: boolean; rotation: number };
+
+export function parseProbe(json: any): Probe {
+  const streams: any[] = Array.isArray(json?.streams) ? json.streams : [];
+  const v = streams.find((s) => s.codec_type === 'video' && s.disposition?.attached_pic !== 1);
+  const a = streams.find((s) => s.codec_type === 'audio');
+  const rot = Number(v?.tags?.rotate || v?.side_data_list?.find((d: any) => d.rotation != null)?.rotation || 0);
+  let w = Number(v?.width || 0), h = Number(v?.height || 0);
+  if (Math.abs(rot) === 90 || Math.abs(rot) === 270) [w, h] = [h, w];
+  const [n, d] = String(v?.avg_frame_rate || '0/1').split('/').map(Number);
+  return {
+    duration: Math.round(Number(json?.format?.duration || v?.duration || a?.duration || 0) * 1000) / 1000,
+    width: w, height: h, fps: d ? Math.round((n / d) * 100) / 100 : 0, has_audio: Boolean(a), has_video: Boolean(v), rotation: rot,
+  };
 }
 
 export function renderArgs(input: string, graphFile: string, out: string, quality: 'fast' | 'good' = 'good'): string[] {

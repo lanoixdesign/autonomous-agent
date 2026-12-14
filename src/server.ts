@@ -25,6 +25,7 @@ import { KeyRouter, PROVIDERS, type KeyEntry } from './llm.js';
 import { Permissions } from './permissions.js';
 import { getPwaAsset, renderPage, renderWhatsapp, type PageName } from './ui/render.js';
 import { registerWhatsappRoutes } from './whatsapp-routes.js';
+import { registerVideoRoutes } from './video/routes.js';
 import {
   AppControl,
   SecretStore,
@@ -637,6 +638,9 @@ export function buildApp() {
   app.get('/conv/csrf', (_req, res) => {
     res.json({ csrf: getCsrfToken(control) });
   });
+
+  // Optional video module (install card, streaming upload, projects, user validation): see src/video/routes.ts.
+  registerVideoRoutes(app, { service: h.video, checkCsrf: (req) => checkCsrf(req, control) });
 
   // Settings → WhatsApp (UI-only routes: CSRF + this computer only; see whatsapp-routes.ts).
   registerWhatsappRoutes(app, {

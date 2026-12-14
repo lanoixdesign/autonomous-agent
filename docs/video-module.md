@@ -1,4 +1,4 @@
-# Video module (spike) / Module Montage vidéo (spike)
+# Video module / Module Montage vidéo
 
 **[Français](#francais) | [English](#english)** · [← Docs](README.md)
 
@@ -54,3 +54,21 @@ so the app stays **MIT**. whisper.cpp and the Whisper models are **MIT**.
   libssh, srt): we always pass `-protocol_whitelist file,pipe`.
 - The whole recipe chain (cuts + fades, 3 formats, subtitles with `fontsdir`, silencedetect, audio for Whisper) passes
   on Linux (ffmpeg 7.1.5). macOS/Windows runs wait for the workflow to be activated.
+
+
+## Phase 1 (MVP) — dans la discussion / in the chat
+
+**Français**
+- Le module est **optionnel** et rien n'est téléchargé sans un clic : l'agent n'a que l'outil `video_addon`, qui affiche une carte « Installer » (taille, liste détaillée, progression, annulation). Désinstallation : `POST /app/video/uninstall`.
+- Installation dans `<état>/addons/video` : ffmpeg/ffprobe, whisper-cli, modèle `base-q5_1`, polices Noto Sans + Anton (OFL), toutes vérifiées par SHA-256. Les entrées whisper macOS restent **pending-release** tant que la release `addon-video-1` n'est pas publiée (avec l'accord de Micaël) : sur Mac la carte le dit.
+- Glisser une vidéo dans la discussion → envoi en flux (`POST /video/upload`, CSRF, 4 Go max) → projet dans `Montage/<id>/` → l'agent écoute (whisper local, toujours `-l`), propose un plan (pauses retirées par défaut) → **seul le bouton « Valider et lancer le rendu »** (route CSRF que l'agent ne peut pas appeler) autorise le rendu → MP4 16:9 + `.srt`, sous-titres incrustés en ASS.
+- 4 styles : Classique (défaut), TikTok surligné (mot par mot), Bandeau, Minimal ; réglables en parlant à l'agent (« plus gros », « en jaune », « plus haut »), avec aperçu image ; le style est retenu par agent (`<état>/video-styles.json`).
+- Outils une fois installé : video_projects, video_transcribe, video_transcript, video_plan, video_subtitle_style, video_render (écriture, refusé avant validation), video_status. Aucun outil de publication.
+
+**English**
+- The module is **optional**; nothing downloads without a click. Before install the agent only has `video_addon`, which shows an install card (size, detailed list, progress, cancel).
+- Drop a video in the chat → streamed upload (CSRF, 4 GB) → local whisper transcription → agent plan → user-only **Validate** button → 16:9 MP4 + .srt with burned-in ASS subtitles (4 presets, adjustable by chat, still preview, remembered per agent).
+
+**Dev / tests**
+- `AA_VIDEO_FFMPEG`, `AA_VIDEO_FFPROBE`, `AA_VIDEO_WHISPER`, `AA_VIDEO_MODEL`, `AA_VIDEO_FONTS` : chemins locaux → module « prêt » sans téléchargement. `AA_VIDEO_PLATFORM` (dev) simule une plateforme pour voir la carte d'installation.
+- `bun scripts/check-video-module.ts` (dans `bun run lint`, faux programmes) ; `bun scripts/video-e2e.ts <vidéo> [--lang fr] [--out dir]` avec les vrais programmes (lancé aussi par le workflow `video-module.yml` sur macOS/Windows avec l'échantillon jfk).

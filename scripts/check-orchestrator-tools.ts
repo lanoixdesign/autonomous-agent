@@ -17,11 +17,11 @@ function assert(cond: unknown, msg: string): void {
   }
 }
 
-// ---- export of the 46 real tools + drift check ----
+// ---- export of the 47 real tools (46 + video_addon) + drift check ----
 const data = buildToolsExport();
 const names = data.tools.map((t) => t.name);
 assert(new Set(names).size === names.length, 'tool names are unique');
-assert(data.tool_count === 46, `46 tools exported (got ${data.tool_count})`);
+assert(data.tool_count === 47, `47 tools exported (got ${data.tool_count})`);
 for (const n of ['read_file', 'web_search', 'pptx_create', 'telegram_send', 'spawn_agent', 'handoff', 'ask_agent', 'create_agent']) {
   assert(names.includes(n), `export includes ${n}`);
 }

@@ -46,6 +46,10 @@ import { BUILTIN_SKILLS } from './builtin-skills.js';
 import type { AgentNodeInfo, IDCConfigData, TaskEvent, UsageCounters } from './types.js';
 import { detectLang, hasEnKey, normalizeLang, t } from './ui/render.js';
 import { type AppControl, APP_VERSION } from './userconfig.js';
+import { VideoModule } from './video/module.js';
+import { setVideoRuntime } from './video/runtime.js';
+import { VideoService } from './video/service.js';
+import { syncVideoTools } from './video/tools.js';
 
 export const TERMINAL = new Set(['done', 'stopped', 'cancelled', 'error', 'interrupted']);
 export const BUSY_STATUS = new Set(['queued', 'running', 'cancelling']);
@@ -1006,6 +1010,8 @@ export class Harness {
   community: CommunityHub;
   connectors: ConnectorManager;
   localOrchestrator: LocalOrchestrator;
+  /** Optional video module (src/video/): installed only after a user click; tools appear once installed. */
+  video: VideoService;
   rules = new Map<string, Record<string, any>>();
   schedules = new Map<string, Record<string, any>>();
   private tasks = new Map<string, Task>();
@@ -1052,6 +1058,8 @@ export class Harness {
     this.bricks = new BrickLibrary(this.workspace);
     this.community = new CommunityHub(this.workspace, this.stateDir);
     this.connectors = new ConnectorManager(this.stateDir, this.workspace, this.control.secrets);
+    this.video = new VideoService(new VideoModule(this.stateDir), this.workspace, this.stateDir);
+    setVideoRuntime(this.video);
     this.localOrchestrator = new LocalOrchestrator(this.stateDir, { secrets: this.control.secrets });
     if (this.localOrchestrator.config.enabled) void this.localOrchestrator.prepare();
     this.control.h = this;
@@ -1434,6 +1442,7 @@ export class Harness {
         }
         this.syncIdc(task);
         this.syncDev(task);
+        syncVideoTools(task.agent.tools, (this.agentRegistry.get(task.ownerId) || this.agentRegistry.main()).tools);
         const turnUserText = task.lastText || task.text;
         const plan = this.localOrchestrator.config.enabled ? await this.localPlan(task, content) : null;
         const res = plan ? await task.agent.run(content, { plan }) : await task.agent.run(content);
@@ -1826,6 +1835,7 @@ export class Harness {
     child.personaName = target.name;
     child.personaRole = target.role;
     this.installPersonaTools(child, target, task, [...chain, target.id]);
+    syncVideoTools(child.tools, target.tools);
     this.audit(task, { event: 'ask_agent', agent: fromId, child: target.id, task: q.slice(0, 300) });
     const res = await child.run(q);
     return res.answer || '(no answer)';
