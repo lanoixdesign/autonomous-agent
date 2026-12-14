@@ -21,7 +21,7 @@ Advanced). It shows only what a beginner needs. Switch in **⚙ Settings → Gen
 
 Nothing is removed: everything stays in Advanced mode. Other things moved:
 
-- **Export (Markdown)** and **Open the folder** are in each conversation's **⋯** menu.
+- Each agent in the sidebar has a **⋯** menu: **Pin / Unpin** (pinned agents go to the top), **Rename agent**, **Edit profile** (the agent form: name, job, tools, look), **Export conversation** (Markdown or JSON), **Open the folder**, then **Delete** (the agent and its conversation, after a confirmation). Your main agent cannot be deleted: it offers **Clear the conversation** instead.
 - Without a key, a banner says so kindly, with an **Add a key** button that opens the key step of the welcome assistant.
 - Approval cards say what a connected service will do in plain words: “The agent wants to write a file in My files”
   (built from the service's action name: read, write, list, create, delete, search, change, move, copy, send…;
@@ -46,7 +46,7 @@ avaient choisi le mode avancé). Elle ne montre que l'essentiel. Pour changer : 
 
 Rien n'est perdu : tout reste dans le mode avancé. Ce qui a bougé :
 
-- **Exporter (Markdown)** et **Ouvrir le dossier** sont dans le menu **⋯** de chaque conversation.
+- Chaque agent de la barre latérale a un menu **⋯** : **Épingler / Détacher** (les agents épinglés passent en haut), **Renommer l'agent**, **Modifier le profil** (le formulaire de l'agent : nom, mission, outils, apparence), **Exporter la discussion** (Markdown ou JSON), **Ouvrir le dossier**, puis **Supprimer** (l'agent et sa discussion, après confirmation). Ton agent principal ne peut pas être supprimé : il propose **Effacer la discussion** à la place.
 - Sans clé, un bandeau le dit gentiment, avec un bouton **Ajouter une clé** qui ouvre l'étape « clé » de l'assistant de bienvenue.
 - Les cartes de validation disent en mots simples ce qu'un service connecté va faire : « L'agent veut écrire un
   fichier dans Mes fichiers » (d'après le nom de l'action : lire, écrire, regarder, créer, supprimer, chercher,

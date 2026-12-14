@@ -86,6 +86,26 @@ assert(!page.includes('agent.chats') && !page.includes('agent.newChat'), 'no Dis
 assert(en['agent.chats'] === undefined && fr['agent.chats'] === undefined && en['agent.newChat'] === undefined && fr['agent.newChat'] === undefined, 'unused discussion-list strings removed in EN and FR');
 assert(page.includes('function latestChatOf') && page.includes('pick(want)'), 'selecting an agent opens its single (most recent) discussion');
 
+// agent row menu (⋯): pin, rename, edit profile, export, open folder, divider, delete / clear
+for (const id of ['ampin', 'amrename', 'amedit', 'amexport', 'amexmd', 'amexjson', 'amfolder', 'amdel', 'amclear']) {
+  assert(page.includes('id="' + id + '"'), 'agent menu item ' + id);
+}
+assert(page.includes('class="amsep"'), 'agent menu has a divider before the destructive group');
+assert(page.includes('id="amdel" class="del"') && page.includes('id="amclear" class="del"'), 'delete / clear are red');
+assert(page.includes('$("amdel").hidden=!!rec.main') && page.includes('$("amclear").hidden=!rec.main'), 'main agent: no Delete, Clear instead');
+assert(page.includes('delete_conversations:true'), 'deleting an agent deletes its conversation(s)');
+assert(page.includes('/export?format='), 'export reuses the export route');
+const menuKeys: Array<[string, string, string]> = [
+  ['agent.pin', 'Pin', 'Épingler'], ['agent.unpin', 'Unpin', 'Détacher'], ['agent.rename', 'Rename agent', "Renommer l'agent"],
+  ['agent.profile', 'Edit profile', 'Modifier le profil'], ['agent.export', 'Export conversation', 'Exporter la discussion'],
+  ['agent.delete', 'Delete', 'Supprimer'], ['agent.clear', 'Clear the conversation', 'Effacer la discussion'],
+];
+for (const [k, e, f] of menuKeys) {
+  assert(en[k] === e, 'EN ' + k + ' = ' + e);
+  assert(fr[k] === f, 'FR ' + k + ' = ' + f);
+}
+assert(fr['agent.delText'].includes('Tu ne pourras pas') && fr['agent.clearText'].includes('Tu ne pourras pas'), 'FR confirmations use tu');
+
 if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);

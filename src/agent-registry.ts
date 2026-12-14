@@ -46,6 +46,8 @@ export type AgentRecord = {
   created: string;
   updated: string;
   appearance?: AgentAppearance;
+  /** Pinned agents are listed first in the sidebar. */
+  pinned?: boolean;
 };
 
 export class AgentError extends Error {
@@ -124,6 +126,7 @@ export function publicAgent(rec: AgentRecord): AgentRecord {
     created: rec.created,
     updated: rec.updated,
     appearance: resolveAppearance(rec),
+    pinned: rec.pinned === true,
   };
 }
 
@@ -160,6 +163,7 @@ function asRecord(raw: any): AgentRecord | null {
     role: String(raw.role || '').trim().slice(0, MAX_AGENT_ROLE),
     tools,
     main: raw.main === true,
+    pinned: raw.pinned === true,
     created: String(raw.created || ''),
     updated: String(raw.updated || raw.created || ''),
     ...(appearance ? { appearance } : {}),
@@ -269,6 +273,7 @@ export class AgentRegistry {
     this.ensureMain();
     return [...this.agents.values()]
       .sort((a, b) => {
+        if ((a.pinned === true) !== (b.pinned === true)) return a.pinned === true ? -1 : 1;
         if (a.main !== b.main) return a.main ? -1 : 1;
         return String(a.created).localeCompare(String(b.created));
       })
@@ -323,7 +328,7 @@ export class AgentRegistry {
     return publicAgent(rec);
   }
 
-  update(id: string, input: { name?: string; role?: string; tools?: unknown; appearance?: unknown }, now = new Date()): AgentRecord {
+  update(id: string, input: { name?: string; role?: string; tools?: unknown; appearance?: unknown; pinned?: unknown }, now = new Date()): AgentRecord {
     this.ensureMain();
     const rec = this.agents.get(String(id || '').trim());
     if (!rec) throw new AgentError(404, 'unknown_agent', 'unknown agent');
@@ -341,6 +346,10 @@ export class AgentRegistry {
     if (input.tools !== undefined) rec.tools = normalizeTools(input.tools);
     if (input.appearance !== undefined) {
       rec.appearance = storedAppearance(resolveAppearance(rec, input.appearance));
+    }
+    if (input.pinned !== undefined) {
+      if (typeof input.pinned !== 'boolean') throw new AgentError(400, 'bad_pinned', "'pinned' must be true or false");
+      rec.pinned = input.pinned;
     }
     rec.updated = now.toISOString();
     this.agents.set(rec.id, rec);

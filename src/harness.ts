@@ -1629,11 +1629,25 @@ export class Harness {
     return this.agentRegistry.create(input);
   }
 
-  updateAgent(id: string, input: { name?: string; role?: string; tools?: unknown; appearance?: unknown }): AgentRecord {
+  updateAgent(id: string, input: { name?: string; role?: string; tools?: unknown; appearance?: unknown; pinned?: unknown }): AgentRecord {
     return this.agentRegistry.update(id, input);
   }
 
-  deleteAgent(id: string): { id: string; reassignTo: string; moved: number } {
+  deleteAgent(id: string, deleteConversations = false): { id: string; reassignTo: string; moved: number; deleted_conversations?: string[] } {
+    if (deleteConversations) {
+      const rec = this.agentRegistry.get(String(id || '').trim());
+      if (!rec) throw new AgentError(404, 'unknown_agent', 'unknown agent');
+      if (rec.main) throw new AgentError(400, 'main_required', 'the main agent cannot be removed');
+      const own = [...this.tasks.values()].filter((tObj) => tObj.ownerId === rec.id);
+      if (own.some((tObj) => !TERMINAL.has(tObj.status))) throw new ConvError(409, 'running', 'stop the conversation before deleting it');
+      const { id: removed, reassignTo } = this.agentRegistry.remove(rec.id);
+      const deleted: string[] = [];
+      for (const tObj of own) {
+        this.deleteTask(tObj.id, false);
+        deleted.push(tObj.id);
+      }
+      return { id: removed, reassignTo, moved: 0, deleted_conversations: deleted };
+    }
     const { id: removed, reassignTo } = this.agentRegistry.remove(id);
     let moved = 0;
     for (const task of this.tasks.values()) {
