@@ -8,6 +8,14 @@
 
 Every release with its files and notes: [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Latest notes: [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
 
+#### WhatsApp recap, read-only (new in 0.13.0, to be released)
+
+💬 **A recap of your WhatsApp groups, without ever sending anything**: on Mac, with WhatsApp for Mac installed
+and connected, the agent reads only the chats you allow, one by one, in Settings → WhatsApp. It summarises what
+matters — urgent points, decisions, pending questions — and suggests replies you can edit, copy, or open as a
+draft in WhatsApp with your own click. Nothing is sent automatically, and no chat is read before you allow it.
+See [WhatsApp](whatsapp.md).
+
 #### Local mini-AI by Mistral (new in 0.12.0, 2026-12-08)
 
 ⚡ **A small AI on your computer, nothing to install**: turn it on in Settings → Local mini-AI (off by default). The
@@ -143,6 +151,14 @@ Same features, quieter screens. Neutral backgrounds (off-white by day, soft dark
 ## Français
 
 Chaque version avec ses fichiers et ses notes : [GitHub Releases](https://github.com/lanoixdesign/autonomous-agent/releases). Dernières notes : [packaging/RELEASE_NOTES.md](../packaging/RELEASE_NOTES.md).
+
+#### Récap WhatsApp, en lecture seule (nouveau en 0.13.0, à paraître)
+
+💬 **Un récap de tes groupes WhatsApp, sans jamais rien envoyer** : sur Mac, avec WhatsApp pour Mac installé et
+connecté, l'agent ne lit que les discussions que tu autorises, une par une, dans Réglages → WhatsApp. Il résume
+l'essentiel — points urgents, décisions, questions en attente — et propose des réponses que tu peux modifier,
+copier, ou ouvrir en brouillon dans WhatsApp par ton propre clic. Rien n'est envoyé automatiquement, et aucune
+discussion n'est lue avant que tu l'aies autorisée. Voir [WhatsApp](whatsapp.md).
 
 #### Mini-IA locale de Mistral (nouveau en 0.12.0, 2026-12-08)
 
