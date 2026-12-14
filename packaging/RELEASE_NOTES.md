@@ -28,6 +28,11 @@
 - **Index local en texte clair** : la copie locale des discussions autorisées est lisible par ton compte
   utilisateur sur ton Mac ; elle n'est pas chiffrée. Ne partage pas ce dossier.
 - WhatsApp pour Mac doit rester installé et connecté pour que les récaps soient à jour.
+- **Test dans l'application sur Mac pas encore fait** : le récap a été testé en ligne de commande sur un vrai Mac
+  (macOS 12.7.6) et l'écran Réglages → WhatsApp dans un navigateur servi par le serveur seul. Le parcours complet
+  dans l'application de bureau n'a pas encore été testé sur Mac.
+- **L'application de bureau demande macOS 13.3 ou plus récent** (puce Apple ou Intel). Sur un Mac plus ancien, par
+  exemple macOS 12.7, l'application peut refuser de s'ouvrir, même si WhatsApp pour Mac y fonctionne.
 
 ### Téléchargements
 
@@ -64,6 +69,11 @@ L'application n'est pas encore signée : sur Mac, clic droit sur l'app → **Ouv
 - **Plaintext local index**: the local copy of allowed chats is readable by your user account on your Mac;
   it is not encrypted. Do not share that folder.
 - WhatsApp for Mac must stay installed and connected for recaps to stay up to date.
+- **In-app test on Mac not done yet**: the recap was tested on the command line on a real Mac (macOS 12.7.6), and
+  the Settings → WhatsApp screen in a browser served by the server alone. The full flow inside the desktop app has
+  not been tested on a Mac yet.
+- **The desktop app requires macOS 13.3 or newer** (Apple Silicon or Intel). On an older Mac, e.g. macOS 12.7, the
+  app may refuse to open, even though WhatsApp for Mac works there.
 
 ### Downloads
 
