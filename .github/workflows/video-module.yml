@@ -21,6 +21,8 @@ on:
       - "src/video/**"
       - "scripts/video-spike-run.ts"
       - "scripts/check-video-spike.ts"
+      - "scripts/video-e2e.ts"
+      - "scripts/check-video-module.ts"
       - ".github/workflows/video-module.yml"
 permissions:
   contents: read
@@ -123,6 +125,14 @@ jobs:
             ARGS+=(--whisper wbin/whisper-cli)
           fi
           bun scripts/video-spike-run.ts "${ARGS[@]}"
+      - name: Module end-to-end (probe, transcription, plan, 4 subtitle styles, validation, 16:9 render + .srt)
+        run: |
+          X=""; W=wbin/whisper-cli
+          if [ "${{ runner.os }}" = "Windows" ]; then X=".exe"; W=spike-out/bin/whisper/Release/whisper-cli.exe; fi
+          spike-out/bin/ffmpeg$X -hide_banner -v error -y -f lavfi -i color=c=0x335577:s=1280x720:r=25 -i spike-out/downloads/jfk.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac jfk.mp4
+          AA_VIDEO_FFMPEG=spike-out/bin/ffmpeg$X AA_VIDEO_FFPROBE=spike-out/bin/ffprobe$X AA_VIDEO_WHISPER=$W \
+          AA_VIDEO_MODEL=spike-out/models/ggml-base-q5_1.bin AA_VIDEO_FONTS=spike-out/work/fonts \
+            bun scripts/video-e2e.ts jfk.mp4 --lang en --out e2e-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -132,6 +142,8 @@ jobs:
             spike-out/report.md
             spike-out/work/*.jpg
             spike-out/work/graph-*.txt
+            e2e-out/*.jpg
+            e2e-out/render.srt
           retention-days: 14
           if-no-files-found: warn
 
@@ -169,6 +181,14 @@ jobs:
             ARGS+=(--whisper wbin/whisper-cli)
           fi
           bun scripts/video-spike-run.ts "${ARGS[@]}"
+      - name: Module end-to-end (probe, transcription, plan, 4 subtitle styles, validation, 16:9 render + .srt)
+        run: |
+          X=""; W=wbin/whisper-cli
+          if [ "${{ runner.os }}" = "Windows" ]; then X=".exe"; W=spike-out/bin/whisper/Release/whisper-cli.exe; fi
+          spike-out/bin/ffmpeg$X -hide_banner -v error -y -f lavfi -i color=c=0x335577:s=1280x720:r=25 -i spike-out/downloads/jfk.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac jfk.mp4
+          AA_VIDEO_FFMPEG=spike-out/bin/ffmpeg$X AA_VIDEO_FFPROBE=spike-out/bin/ffprobe$X AA_VIDEO_WHISPER=$W \
+          AA_VIDEO_MODEL=spike-out/models/ggml-base-q5_1.bin AA_VIDEO_FONTS=spike-out/work/fonts \
+            bun scripts/video-e2e.ts jfk.mp4 --lang en --out e2e-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -178,5 +198,7 @@ jobs:
             spike-out/report.md
             spike-out/work/*.jpg
             spike-out/work/graph-*.txt
+            e2e-out/*.jpg
+            e2e-out/render.srt
           retention-days: 14
           if-no-files-found: warn

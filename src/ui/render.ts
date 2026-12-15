@@ -1,5 +1,6 @@
 import rawAssets from './assets.json' with { type: 'json' };
 import { renderWhatsappPage, whatsappSettingsCard } from './whatsapp-page.js';
+import { videoChatSnippet } from './video-chat.js';
 
 const assets = rawAssets as {
   pages: Record<string, string>;
@@ -78,6 +79,10 @@ export function renderPage(
   out = out.replace('width=device-width, initial-scale=1', 'width=device-width, initial-scale=1, viewport-fit=cover');
   out = out.replace('</script></body></html>', `${assets.pwa.REGISTER_JS}\n</script></body></html>`);
   out = out.replace('</head>', `<style>${assets.theme.CALM_CSS}${assets.theme.SIMPLE_CSS}</style></head>`);
+  if (pageName === 'chat') {
+    // Optional video module: install card, video drop and project card (src/ui/video-chat.ts).
+    out = out.replace('</body></html>', videoChatSnippet() + '</body></html>');
+  }
   if (pageName === 'settings') {
     // WhatsApp card (links to /whatsapp). Added here rather than by editing the generated assets.json blob.
     out = out.replace(SETTINGS_WA_ANCHOR, whatsappSettingsCard(normalizeLang(lang || defaultLang)) + SETTINGS_WA_ANCHOR);

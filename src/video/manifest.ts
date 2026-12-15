@@ -7,7 +7,7 @@
  * scripts/video-spike-run.ts after download (14/12/2026).
  */
 
-export const VIDEO_MODULE_VERSION = '0.0.0-spike';
+export const VIDEO_MODULE_VERSION = '0.1.0';
 /** macOS 13.3 = Darwin 22.4 (same floor as the app window and the llama.cpp engine). */
 export const VIDEO_MIN_DARWIN = [22, 4] as const;
 export const VIDEO_PLATFORMS = ['darwin-arm64', 'darwin-x64', 'win32-x64'] as const;
@@ -128,4 +128,32 @@ export function videoPlatformKey(platform: string = process.platform, arch: stri
 /** Bytes to download for the tools (ffmpeg + ffprobe + whisper) on one platform; pending assets count as 0. */
 export function toolsDownloadSize(p: VideoPlatform): number {
   return VIDEO_COMPONENTS.reduce((n, c) => n + (c.assets[p]?.size || 0), 0);
+}
+
+/** Commits the subtitle fonts are pinned to (OFL-1.1). The module release may carry them later; same SHA-256. */
+const NOTO = 'https://github.com/notofonts/notofonts.github.io/raw/697036293e33348e51314b5faaf0ae280b42b25d/fonts/NotoSans/hinted/ttf/';
+const GFONTS = 'https://github.com/google/fonts/raw/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/anton/';
+
+export type FontAsset = { file: string; family: string; url: string; sha256: string; size: number; license: string };
+
+/** Fonts for burned-in subtitles: the macOS ffmpeg builds have no fontconfig, so libass gets fontsdir=fonts. */
+export const VIDEO_FONTS: FontAsset[] = [
+  { file: 'NotoSans-Bold.ttf', family: 'Noto Sans', url: NOTO + 'NotoSans-Bold.ttf', sha256: '1df075a380fc7cb898acf64c1f7b3b4dd780de3caa860178bf929de35817a913', size: 631484, license: 'OFL-1.1' },
+  { file: 'NotoSans-Regular.ttf', family: 'Noto Sans', url: NOTO + 'NotoSans-Regular.ttf', sha256: '478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823', size: 621572, license: 'OFL-1.1' },
+  { file: 'Anton-Regular.ttf', family: 'Anton', url: GFONTS + 'Anton-Regular.ttf', sha256: 'a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab', size: 170812, license: 'OFL-1.1' },
+  { file: 'OFL.txt', family: '', url: GFONTS + 'OFL.txt', sha256: 'ee67e6ee22790b7929f1a3769ca2801d565c64b5a9096942c1adf5596de9c9e4', size: 4484, license: 'OFL-1.1' },
+];
+
+/** Default voice model installed with the module (60 MB); the user can switch later (phase 5 settings). */
+export const DEFAULT_VOICE_MODEL = 'base-q5_1';
+
+/** Total bytes downloaded by an install on this platform (tools + fonts + default voice model). */
+export function installDownloadSize(p: VideoPlatform): number {
+  const model = VOICE_MODELS.find((v) => v.id === DEFAULT_VOICE_MODEL)!;
+  return toolsDownloadSize(p) + VIDEO_FONTS.reduce((n, f) => n + f.size, 0) + model.size;
+}
+
+/** True when an asset can be installed (its hash is known; 'pending-release' = waiting for a module release). */
+export function assetReady(a: VideoAsset | undefined): boolean {
+  return Boolean(a && a.status !== 'pending-release' && /^[0-9a-f]{64}$/.test(a.sha256) && a.size > 0);
 }

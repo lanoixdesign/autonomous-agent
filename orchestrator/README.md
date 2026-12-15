@@ -18,7 +18,7 @@ tes agents, ou passer la main au modèle principal.
   {"route":"agent","agent":"Chercheur","task":"Trouver 3 articles récents sur le compost."}
   {"route":"escalate","reason":"complex"}
   ```
-- **`tools.json`** : les 46 vrais outils de l'appli, le prompt et le schéma JSON, générés depuis le code
+- **`tools.json`** : les 47 vrais outils de l'appli, le prompt et le schéma JSON, générés depuis le code
   TypeScript (`bun run orchestrator:tools`). La CI vérifie qu'il est à jour (`bun run lint`).
 
 ### Entraîner sur un PC Windows avec carte NVIDIA (par ex. Shadow PC) — une seule commande
@@ -63,7 +63,7 @@ model.
   redistribution and fine-tuning allowed).
 - **Output**: one JSON object per message (see the examples above), always valid thanks to llama.cpp's
   JSON-schema grammar.
-- **`tools.json`**: the app's 46 real tools, the prompt and the JSON schema, generated from the
+- **`tools.json`**: the app's 47 real tools, the prompt and the JSON schema, generated from the
   TypeScript code (`bun run orchestrator:tools`). CI checks it is up to date (`bun run lint`).
 
 ### Train on a Windows PC with an NVIDIA GPU (e.g. Shadow PC), in one command

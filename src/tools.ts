@@ -17,6 +17,7 @@ import { matchPath } from './permissions.js';
 import { redactText, scrubbedEnv } from './redact.js';
 import { shellPathForWhatsapp } from './whatsapp-cli.js';
 import { allowListPreflight, allowListRefusal, missingAccountRefusal, isSandboxWhatsappRead, whatsappViolation } from './whatsapp-guard.js';
+import { videoAddonTool } from './video/tools.js';
 import type {
   MemoryConversationIndex,
   MemoryEntry,
@@ -1817,6 +1818,8 @@ export function defaultTools(): ToolDef[] {
         }
       },
     },
+    // Optional video module: always listed, never downloads (shows the install card); see src/video/tools.ts.
+    videoAddonTool,
   ];
 }
 

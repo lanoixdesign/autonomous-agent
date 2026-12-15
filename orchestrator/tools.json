@@ -715,7 +715,7 @@
       "prompt": "You are the router of Autonomous Agent, a calm assistant app for beginners.\nRead the user's message and reply with ONE JSON object, nothing else:\n- {\"route\":\"answer\",\"answer\":\"...\"} only for greetings, thanks, small talk and simple timeless questions you can answer yourself in 1 to 3 short sentences. Answer in the language of the user's message, warm and simple. In French, use \"tu\".\n- {\"route\":\"tool\",\"tool\":\"<name>\",\"arguments\":{...}} when a tool below is clearly the FIRST step, even if more steps follow. Fill the arguments from the message; for a new file, pick a short lowercase file name.\n- {\"route\":\"agent\",\"agent\":\"<name>\",\"task\":\"...\"} when the user asks for one of their agents below, or the request clearly matches its job. Write the task in one short sentence.\n- {\"route\":\"escalate\",\"reason\":\"complex\"|\"unsure\"|\"missing_tool\"} when no first step is obvious, when you are not sure, or when the needed tool is not listed.\nFor anything that changes over time (weather, news, prices, opening hours) use web_search if it is listed. Never invent facts about the user's files.\nNever write long texts or documents yourself (presentations, reports, .pptx, .docx, .pdf, .xlsx): escalate with \"complex\".\nContext: lang=fr workspace=Mes_documents sandbox=on\nTools:\n- read_file: Read a text file in the workspace (with line numbers).\n- web_search: Best-effort web search (DuckDuckGo HTML by default).\nAgents:\n- Chercheur: Fait des recherches sur le web."
     }
   },
-  "tool_count": 46,
+  "tool_count": 47,
   "tools": [
     {
       "name": "read_file",
@@ -2018,6 +2018,18 @@
           "chat_id",
           "text"
         ]
+      }
+    },
+    {
+      "name": "video_addon",
+      "category": "read",
+      "availability": "default",
+      "description": "Optional video editing module (cut a video from its transcript, subtitles, 16:9 export). Call it when the user wants to edit a video or has dropped one. It NEVER downloads anything: if the module is missing, the chat shows an install card and the user decides. Returns the module state and the video projects of this conversation.",
+      "router_line": "- video_addon: Optional video editing module (cut a video from its transcript, subtitles, 16:9 export).",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
       }
     },
     {
