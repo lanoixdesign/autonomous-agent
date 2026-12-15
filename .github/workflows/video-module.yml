@@ -1,0 +1,182 @@
+name: Video module (spike)
+# Phase 0 of the optional video module (see docs/video-module.md).
+#  1. Builds whisper-cli for macOS (arm64 with Metal, Intel without) from the pinned whisper.cpp tag, and inspects
+#     the binaries (arch, minimum macOS, linked libraries, code signature). whisper.cpp publishes no macOS CLI.
+#  2. Runs scripts/video-spike-run.ts on macOS arm64, macOS Intel and Windows x64: pinned ffmpeg/ffprobe downloads
+#     (SHA-256), the ffmpeg recipes of src/video/ffmpeg.ts, and whisper-cli on a sample.
+# Only workflow artifacts are produced: NO release and NO tag (the module release "addon-video-1" is prepared, not created).
+on:
+  workflow_dispatch:
+    inputs:
+      native_arm64:
+        description: "Also run the recipes on a native macOS arm64 runner (may queue a long time: capacity)"
+        type: boolean
+        default: false
+      arm64_runner:
+        description: "Native arm64 runner label"
+        type: string
+        default: macos-15
+  pull_request:
+    paths:
+      - "src/video/**"
+      - "scripts/video-spike-run.ts"
+      - "scripts/check-video-spike.ts"
+      - ".github/workflows/video-module.yml"
+permissions:
+  contents: read
+env:
+  WHISPER_CPP_TAG: b5907
+jobs:
+  whisper-macos:
+    name: whisper-cli (${{ matrix.key }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # arm64 is cross-compiled on the Intel runner: the hosted macOS arm64 runners were out of capacity
+          # (jobs cancelled after 15 min in the queue). The native arm64 run is the optional job below.
+          - os: macos-15-intel
+            key: darwin-arm64
+            arch: arm64
+            metal: "ON"
+          - os: macos-15-intel
+            key: darwin-x64
+            arch: x86_64
+            metal: "OFF"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: ${{ env.WHISPER_CPP_TAG }}
+          path: whisper.cpp
+          persist-credentials: false
+      - name: Configure (static, macOS 13.3+, no -march=native)
+        run: |
+          sysctl -n machdep.cpu.brand_string || true
+          cmake -S whisper.cpp -B build -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_SDL2=OFF \
+            -DGGML_NATIVE=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            -DGGML_METAL=${{ matrix.metal }} -DGGML_METAL_EMBED_LIBRARY=${{ matrix.metal }}
+          grep -E '^(GGML_(AVX|AVX2|FMA|F16C|BMI2|AVX512|METAL|ACCELERATE|BLAS|NATIVE)[A-Z_]*):' build/CMakeCache.txt || true
+      - name: Build whisper-cli
+        run: cmake --build build --config Release -j 4 --target whisper-cli
+      - name: Inspect (arch, min macOS, libraries, signature)
+        run: |
+          B=build/bin/whisper-cli
+          ls -l "$B"
+          file "$B"
+          lipo -archs "$B"
+          otool -l "$B" | grep -A4 LC_BUILD_VERSION | head -6
+          otool -L "$B"
+          codesign -dv --verbose=2 "$B" 2>&1 || true
+          codesign --verify --strict "$B" && echo "signature: valid (ad hoc, linker-signed)"
+          if [ "$(uname -m)" = "$(lipo -archs "$B")" ]; then "$B" --version; else echo "cross-compiled for $(lipo -archs "$B"), not runnable on this $(uname -m) runner"; fi
+      - name: Package
+        run: |
+          mkdir -p pkg out
+          cp build/bin/whisper-cli pkg/
+          cp whisper.cpp/LICENSE pkg/LICENSE-whisper.cpp.txt
+          tar -czf out/whisper-cli-${{ matrix.key }}.tar.gz -C pkg .
+          (cd out && shasum -a 256 *.tar.gz | tee SHA256-${{ matrix.key }}.txt && ls -l)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: whisper-cli-${{ matrix.key }}
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error
+
+  recipes:
+    name: recipes (${{ matrix.key }})
+    needs: whisper-macos
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            key: darwin-x64
+          - os: windows-latest
+            key: win32-x64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: runner.os == 'macOS'
+        with:
+          name: whisper-cli-${{ matrix.key }}
+          path: wpkg
+      - name: Run the spike
+        run: |
+          ARGS=(--out spike-out)
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            mkdir -p wbin && tar -xzf wpkg/whisper-cli-${{ matrix.key }}.tar.gz -C wbin
+            ARGS+=(--whisper wbin/whisper-cli)
+          fi
+          bun scripts/video-spike-run.ts "${ARGS[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: spike-report-${{ matrix.key }}
+          path: |
+            spike-out/report.json
+            spike-out/report.md
+            spike-out/work/*.jpg
+            spike-out/work/graph-*.txt
+          retention-days: 14
+          if-no-files-found: warn
+
+  recipes-arm64-native:
+    name: recipes (darwin-arm64, native)
+    needs: whisper-macos
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.native_arm64 }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ${{ inputs.arm64_runner }}
+            key: darwin-arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: runner.os == 'macOS'
+        with:
+          name: whisper-cli-${{ matrix.key }}
+          path: wpkg
+      - name: Run the spike
+        run: |
+          ARGS=(--out spike-out)
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            mkdir -p wbin && tar -xzf wpkg/whisper-cli-${{ matrix.key }}.tar.gz -C wbin
+            ARGS+=(--whisper wbin/whisper-cli)
+          fi
+          bun scripts/video-spike-run.ts "${ARGS[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: spike-report-${{ matrix.key }}
+          path: |
+            spike-out/report.json
+            spike-out/report.md
+            spike-out/work/*.jpg
+            spike-out/work/graph-*.txt
+          retention-days: 14
+          if-no-files-found: warn
