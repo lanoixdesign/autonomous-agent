@@ -34,7 +34,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aa-video-check-'));
 
 // ------------------------------------------------------------------ manifest
 for (const f of VIDEO_FONTS) assert(VIDEO_ALLOWED_HOSTS.includes(new URL(f.url).hostname) && /^[0-9a-f]{64}$/.test(f.sha256) && f.size > 0, 'font pinned: ' + f.file);
-assert(!assetReady(VIDEO_COMPONENTS.find((c) => c.id === 'whisper')!.assets['darwin-arm64']), 'macOS whisper stays pending until the addon-video-1 release is published');
+for (const p of ['darwin-arm64', 'darwin-x64'] as const) { const a = VIDEO_COMPONENTS.find((c) => c.id === 'whisper')!.assets[p]; assert(assetReady(a) && a!.url === `https://github.com/lanoixdesign/autonomous-agent/releases/download/addon-video-1/whisper-cli-${p}.tar.gz`, 'macOS whisper pinned to the addon-video-1 release: ' + p); }
 assert(installDownloadSize('win32-x64') > 100 * 1048576 && installDownloadSize('win32-x64') < 200 * 1048576, 'Windows install ≈ 120-130 MB');
 
 // ------------------------------------------------------------------ styles / ASS
@@ -106,7 +106,7 @@ const manifest = {
 {
   const noEnv = {} as NodeJS.ProcessEnv;
   assert(new VideoModule(tmp + '/s0', { platform: null, env: noEnv }).status().reason === 'platform', 'Linux: unsupported without overrides');
-  assert(new VideoModule(tmp + '/s0', { platform: 'darwin-arm64', env: noEnv, darwinRelease: '23.1.0' }).status().reason === 'pending_release', 'macOS waits for the release (hashes pending)');
+  assert(new VideoModule(tmp + '/s0', { platform: 'darwin-arm64', env: noEnv, darwinRelease: '23.1.0' }).status().reason === '', 'macOS arm64 ready once the release is published');
   assert(new VideoModule(tmp + '/s0', { platform: 'darwin-x64', env: noEnv, darwinRelease: '22.3.0' }).status().reason === 'macos_too_old', 'macOS 13.2 refused');
   const m = new VideoModule(path.join(tmp, 's1'), { platform: 'darwin-arm64', env: noEnv, darwinRelease: '23.1.0', manifest, fetchImpl: fakeFetch });
   assert(m.status().state === 'absent' && downloads === 0, 'nothing downloaded before install()');

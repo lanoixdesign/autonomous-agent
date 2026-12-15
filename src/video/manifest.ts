@@ -43,7 +43,7 @@ const FFS_NOTICE = 'FFmpeg 6.1.1 static build by the ffmpeg-static project (GPL-
 
 export const WHISPER_CPP_TAG = 'b5907'; // whisper.cpp 1.9.6
 const WSP = `https://github.com/ggml-org/whisper.cpp/releases/download/${WHISPER_CPP_TAG}/`;
-/** Release of THIS repository that will carry the macOS whisper-cli builds (prepared, NOT created yet). */
+/** Release of THIS repository that carries the macOS whisper-cli builds (published 15/12/2026 with Micaël's OK, not marked "Latest"). */
 export const VIDEO_MODULE_RELEASE_TAG = 'addon-video-1';
 const OWN = `https://github.com/lanoixdesign/autonomous-agent/releases/download/${VIDEO_MODULE_RELEASE_TAG}/`;
 
@@ -92,8 +92,8 @@ export const VIDEO_COMPONENTS: VideoComponent[] = [
     source: `https://github.com/ggml-org/whisper.cpp/tree/${WHISPER_CPP_TAG}`,
     notice: 'whisper.cpp (MIT). macOS builds are compiled by .github/workflows/video-module.yml from the same tag.',
     assets: {
-      'darwin-arm64': { url: OWN + 'whisper-cli-darwin-arm64.tar.gz', sha256: '', size: 0, format: 'tar.gz', bin: 'whisper-cli', status: 'pending-release' },
-      'darwin-x64': { url: OWN + 'whisper-cli-darwin-x64.tar.gz', sha256: '', size: 0, format: 'tar.gz', bin: 'whisper-cli', status: 'pending-release' },
+      'darwin-arm64': { url: OWN + 'whisper-cli-darwin-arm64.tar.gz', sha256: 'b7ba04c6a83be5650781bca4faa7f14034489aafc3e76faccd8d40546900ba7b', size: 2125053, format: 'tar.gz', bin: 'whisper-cli' },
+      'darwin-x64': { url: OWN + 'whisper-cli-darwin-x64.tar.gz', sha256: '9160007cf42940b311fdb3f1d92661c4ffcedc3f8f9ee77595150910aac23628', size: 1293452, format: 'tar.gz', bin: 'whisper-cli' },
       'win32-x64': { url: WSP + 'whisper-bin-x64.zip', sha256: 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b', size: 9168428, format: 'zip', bin: 'whisper-cli', keep: WIN_WHISPER_KEEP },
     },
   },
@@ -153,7 +153,7 @@ export function installDownloadSize(p: VideoPlatform): number {
   return toolsDownloadSize(p) + VIDEO_FONTS.reduce((n, f) => n + f.size, 0) + model.size;
 }
 
-/** True when an asset can be installed (its hash is known; macOS whisper waits for the addon-video-1 release). */
+/** True when an asset can be installed (its hash is known; 'pending-release' = waiting for a module release). */
 export function assetReady(a: VideoAsset | undefined): boolean {
   return Boolean(a && a.status !== 'pending-release' && /^[0-9a-f]{64}$/.test(a.sha256) && a.size > 0);
 }
